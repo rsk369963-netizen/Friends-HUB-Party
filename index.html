@@ -6560,26 +6560,66 @@ function renderHub(box){
   box.appendChild(inlineDeck);
   if(activeSelectedGame) renderInlineGamePanel(inlineDeck);
 
-  const search=h('input','ghsearch'); search.type='text'; search.placeholder=t('gSearch'); search.value=hubQ; search.autocomplete='off'; search.spellcheck=false;
-  const tabs=h('div','hubtabs');
-  ['all','2p','crime','race','sport','board','brain','arcade'].map(c=>[c,c==='2p'?'👥 2-Player (1v1)':t('cat_'+c)]).forEach(([c,l])=>{
-    const n=ORDER.filter(k=>(c==='all'||(c==='2p'?TWOPG.includes(k):catOf(k)===c))).length;
-    const b=btn(hubCat===c?'on':'',l+' · '+n,()=>{ hubCat=c; Array.prototype.forEach.call(tabs.children,x=>x.classList.remove('on')); b.classList.add('on'); paintGrid(); });
+  const search=h('input','ghsearch'); search.type='text'; search.placeholder='🔍 Search games by name...'; search.value=hubQ; search.autocomplete='off'; search.spellcheck=false;
+  const tabs=h('div','hub-cat-tabs');
+  tabs.style.cssText = 'display:flex;gap:8px;margin:12px 0 16px;flex-wrap:wrap';
+  
+  const TWO_P_KEYS = ['ttt','chess','c4','pong2p','carrom','rps'];
+  const MULTI_P_KEYS = ['ludo','snl','biz','quiz','type','mem'];
+
+  hubCat = (hubCat === 'all' || hubCat === '2p' || hubCat === 'multi') ? hubCat : '2p';
+
+  const CAT_DEFINITIONS = [
+    ['2p', '👥 Two-Player Games (1v1)', TWO_P_KEYS.length],
+    ['multi', '🌐 Multiplayer Games (3+ Players)', MULTI_P_KEYS.length],
+    ['all', '⚡ All Games & Arcade', ORDER.length]
+  ];
+
+  CAT_DEFINITIONS.forEach(([c, l, count])=>{
+    const b = h('button', 'hub-cat-btn' + (hubCat === c ? ' on' : ''));
+    b.innerHTML = l + ' <small style="opacity:.85;margin-left:4px">(' + count + ')</small>';
+    b.onclick = () => {
+      hubCat = c;
+      Array.prototype.forEach.call(tabs.children, x => x.classList.remove('on'));
+      b.classList.add('on');
+      paintGrid();
+    };
     tabs.appendChild(b);
   });
+
   const grid=h('div','ggrid');
   const empty=h('div','gempty'); empty.hidden=true; empty.appendChild(h('div',null,t('gNoMatch'))); empty.appendChild(btn('gbtn',t('gClear'),()=>{ hubQ=''; search.value=''; paintGrid(); search.focus(); }));
+
   function paintGrid(){
     const q=hubQ.trim().toLowerCase();
-    const list=ORDER.filter(k=>(hubCat==='all'||(hubCat==='2p'?TWOPG.includes(k):catOf(k)===hubCat))&&(!q||hubMatch(k,q)));
+    let list = ORDER.slice();
+    if (hubCat === '2p') {
+      list = list.filter(k => TWO_P_KEYS.includes(k) || (GAMES[k] && GAMES[k].max === 2));
+    } else if (hubCat === 'multi') {
+      list = list.filter(k => MULTI_P_KEYS.includes(k) || (GAMES[k] && GAMES[k].max > 2));
+    }
+    if (q) {
+      list = list.filter(k => {
+        const g = GAMES[k];
+        return (g && g.name.toLowerCase().includes(q)) || (D['d_' + k] && String(D['d_' + k]).toLowerCase().includes(q));
+      });
+    }
+
     grid.innerHTML=''; empty.hidden=list.length>0;
-    list.forEach(k=>{ const g=GAMES[k]; const c=h('div','gcard'+(activeSelectedGame===k?' selected':'')); c.style.setProperty('--c1',g.c1); c.style.setProperty('--c2',g.c2);
+    list.forEach(k=>{
+      const g=GAMES[k]; if(!g) return;
+      const c=h('div','gcard'+(activeSelectedGame===k?' selected':''));
+      c.style.setProperty('--c1',g.c1||'#3b82f6');
+      c.style.setProperty('--c2',g.c2||'#8b5cf6');
       if(activeSelectedGame===k){ c.style.borderColor='var(--gold)'; c.style.boxShadow='0 0 20px rgba(245,199,107,.4)'; }
-      const is2p = TWOPG.includes(k);
-      c.appendChild(h('div','gp',is2p?'👥 2-Player':(g.min===g.max?t('gPlayersEq',{a:g.min}):t('gPlayers',{a:g.min,b:g.max}))));
-      c.appendChild(h('div','gi',g.emoji)); c.appendChild(h('b',null,g.name)); c.appendChild(h('small',null,t('d_'+k)));
+      const is2p = TWO_P_KEYS.includes(k) || (g.max === 2);
+      c.appendChild(h('div','gp',is2p ? '👥 2-Player (1v1)' : ('🌐 ' + g.min + '-' + g.max + ' Players')));
+      c.appendChild(h('div','gi',g.emoji));
+      c.appendChild(h('b',null,g.name));
+      c.appendChild(h('small',null,t('d_'+k)));
       c.onclick=()=>openGameDialog(k);
-      grid.appendChild(c); });
+      grid.appendChild(c);
+    });
   }
   search.oninput=()=>{ hubQ=search.value; paintGrid(); };
   box.appendChild(search); box.appendChild(tabs); box.appendChild(grid); box.appendChild(empty);
