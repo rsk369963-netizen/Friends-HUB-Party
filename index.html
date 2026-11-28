@@ -4040,7 +4040,7 @@ function updateBanner(){
   if(show) $('#bannerTxt').textContent=t('bannerTxt',{f:r.fn||'Friend',n:r.name});
 }
 $('#bannerBtn').onclick=()=>$('#fileIn').click();
-$('#bannerStream').onclick=()=>{ const r=state.remoteLocal; if(r&&r.fid) sendTo(r.fid,{t:'reqstream'}); toast(t('tStreamReq')); };
+const bStr = $('#bannerStream'); if(bStr) bStr.onclick=()=>{ const r=state.remoteLocal; if(r&&r.fid) sendTo(r.fid,{t:'reqstream'}); toast(t('tStreamReq')); };
 
 /* subtitles */
 function srt2vtt(s){ return 'WEBVTT\n\n'+s.replace(/^ï»¿/,'').replace(/\r+/g,'').replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g,'$1.$2'); }
@@ -4565,7 +4565,7 @@ function onRosterChanged(){
   const n=Math.max(1,roster.length);
   $('#dot').classList.toggle('on',friendOnline);
   $('#statusTxt').textContent = friendOnline ? t('nOnline',{n:n}) : ((isHost&&code)? t('roomWait',{c:code}) : t('waiting'));
-  $('#plCount').textContent=n;
+  const plC = $('#plCount') || $('#drawerPlayerCount'); if(plC) plC.textContent=n;
   const ts=$('#chatSub'); if(!ts.classList.contains('typing')) ts.textContent=t('nOnline',{n:n});
   const ms=$('#mstack'); ms.innerHTML='';
   roster.slice(0,5).forEach(r=>{ const d=document.createElement('div'); d.className='mb'; d.textContent=r.av; d.title=r.name; ms.appendChild(d); });
@@ -4604,7 +4604,7 @@ function renderPlayersModal(){
     list.appendChild(row);
   });
 }
-$('#plBtn').onclick=()=>{ $('#pmodal').hidden=false; renderPlayersModal();
+const plB = $('#plBtn'); if(plB) plB.onclick=()=>{ $('#pmodal').hidden=false; renderPlayersModal();
   if(typeof window.renderVchatUserList === 'function') window.renderVchatUserList(); };
 $('#pmodal').addEventListener('click',e=>{ if(e.target===$('#pmodal')) $('#pmodal').hidden=true; });
 
@@ -4651,8 +4651,8 @@ function enterApp(){
   if(!$('#app').hidden) return;
   $('#home').hidden=true; $('#app').hidden=false;
   const link=roomLink();
-  $('#waBtn').href='https://wa.me/?text='+encodeURIComponent('Vaa, '+APP_NAME+'-la onna paakalam 🎬 '+link);
-  $('#copyBtn').onclick=()=>{ (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast(t('tCopied')),()=>prompt(t('tCopyPrompt'),link)); };
+  const waB = $('#waBtn') || $('#drawerWaBtn'); if(waB) waB.href='https://wa.me/?text='+encodeURIComponent('Vaa, '+APP_NAME+'-la onna paakalam 🎬 '+link);
+  const cpB = $('#copyBtn') || $('#drawerCopyBtn'); if(cpB) cpB.onclick=()=>{ (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast(t('tCopied')),()=>prompt(t('tCopyPrompt'),link)); };
   onRosterChanged();
   if(isHost) sysMsg(t('sysRoomCode',{c:code})); else sysMsg(t('sysRoomJoined',{c:code}));
   showTab(store.get('fwp-tab')||'P');
@@ -4724,11 +4724,12 @@ const streamP={
   P[k]=function(){ return state.mode==='stream' ? streamP[k].apply(null,arguments) : f.apply(P,arguments); };
 });
 function updateStreamBtn(){
-  const b=$('#streamBtn'); b.hidden = state.mode!=='local';
+  const b=$('#streamBtn'); if(!b) return;
+  b.hidden = state.mode!=='local';
   b.innerHTML = ICON.cast+'<span class="lbl keep">'+(state.streaming?t('stopStream'):t('streamTo'))+'</span>';
   const bsb=$('#bStageBack'); if(bsb) bsb.hidden=!state.mode; const x=$('#bExit'); if(x){ x.hidden=!(state.mode==='stream'||state.streaming); x.textContent=state.mode==='stream'?'✖ Exit stream':'⏹ End stream'; }
 }
-$('#streamBtn').onclick=()=>{ state.streaming ? stopStream() : startStream(); };
+const stBtn=$('#streamBtn'); if(stBtn) stBtn.onclick=()=>{ state.streaming ? stopStream() : startStream(); };
 function startStream(ids){
   const targets=(ids&&ids.length)?ids:others().map(r=>r.id);
   if(!targets.length){ toast(t('tNotConn')); return; }
@@ -6723,7 +6724,7 @@ function gRender(){
     }
   };
   g.render($('#gBody'),s,ctx);
-  $('#gLog').textContent=g.log?g.log(s,ctx):'';
+  const gl=$('#gLog'); if(gl) gl.textContent=g.log?g.log(s,ctx):'';
 }
 setInterval(()=>{ if(GS&&GS.status==='play'&&G().live&&curTab==='G'&&!document.hidden) gRender(); },300);
 
