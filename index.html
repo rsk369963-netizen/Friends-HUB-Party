@@ -2608,6 +2608,46 @@ aside.chat.floating {
   border: 1px solid var(--line);
   transition: all .2s;
 }
+
+/* Drawer Theme Swatches Grid */
+.drawer-themesw {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)) !important;
+  gap: 8px !important;
+  padding: 4px 0 !important;
+}
+.drawer-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.1);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .2s ease;
+  text-align: left;
+}
+.drawer-theme-btn:hover {
+  background: rgba(255,255,255,.12);
+  transform: translateY(-1px);
+}
+.drawer-theme-btn.on {
+  border-color: #38bdf8;
+  background: rgba(56,189,248,.18);
+  box-shadow: 0 0 12px rgba(56,189,248,.3);
+}
+.drawer-theme-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.3);
+}
+
 .drawer-soc-btn:hover {
   background: rgba(var(--ar),.3);
   border-color: rgba(var(--ar),.6);
@@ -4655,7 +4695,7 @@ function enterApp(){
   const cpB = $('#copyBtn') || $('#drawerCopyBtn'); if(cpB) cpB.onclick=()=>{ (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast(t('tCopied')),()=>prompt(t('tCopyPrompt'),link)); };
   onRosterChanged();
   if(isHost) sysMsg(t('sysRoomCode',{c:code})); else sysMsg(t('sysRoomJoined',{c:code}));
-  showTab(store.get('fwp-tab')||'P');
+  showTab('P');
 }
 
 function needName(){
@@ -7081,6 +7121,8 @@ window.buildThemes=function(){document.querySelectorAll('.themesw').forEach((box
  b.onclick=()=>{const o=box.dataset.o==='1';box.dataset.o=o?'0':'1';box.classList.toggle('open',!o);b.setAttribute('aria-expanded',String(!o));};
  box.append(b,g);});};
 window.applyTheme=function(k){const T=TH.find(x=>x[0]===k)||TH[0];themeK=T[0];if(T[0]==='violet')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',T[0]);store.set('fwp-theme',T[0]);themeMark();};
+window.THEMES=TH; window.setTheme=window.applyTheme;
+
 themeK=(TH.find(x=>x[0]===store.get('fwp-theme'))||TH[0])[0];buildThemes();applyTheme(themeK);
 
 })();
@@ -7759,17 +7801,38 @@ function openNavDrawer(){
 
   // Populate drawer themes
   const tGrid = $('#drawerThemesGrid');
-  if(tGrid && typeof THEMES !== 'undefined'){
+  const availableThemes = (typeof window.THEMES !== 'undefined') ? window.THEMES : (typeof TH !== 'undefined' ? TH : [
+    ['violet','Midnight Galaxy','#07060d','#8b5cf6','#ec4899'],
+    ['neon','Neon Cyber','#04060f','#00f0ff','#ff00e5'],
+    ['ocean','Ocean Blue','#07060d','#06b6d4','#3b82f6'],
+    ['royal','Royal Purple','#0b0618','#7c3aed','#c026d3'],
+    ['sunset','Sunset Glow','#07060d','#f97316','#ef4444'],
+    ['aurora','Aurora Dreams','#04100f','#34d399','#818cf8'],
+    ['emerald','Emerald Forest','#07060d','#10b981','#84cc16'],
+    ['rose','Rose Gold','#07060d','#fb7185','#f59e0b'],
+    ['gold','Golden Luxury','#0b0903','#f5c76b','#b45309'],
+    ['cyberpunk','Cyberpunk City','#0a0314','#fde047','#ec4899'],
+    ['black','Dark Carbon','#000000','#3f3f46','#71717a'],
+    ['white','Silver Chrome','#f4f4f5','#ffffff','#d4d4d8']
+  ]);
+  if(tGrid){
     tGrid.innerHTML = '';
-    THEMES.forEach(T => {
+    const curThemeKey = document.documentElement.getAttribute('data-theme') || (typeof themeK !== 'undefined' ? themeK : 'violet');
+    availableThemes.forEach(T => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'drawer-soc-btn' + (curTheme === T[0] ? ' on' : '');
-      b.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:6px 10px;font-size:12px;border-radius:10px;cursor:pointer';
-      b.innerHTML = '<span style="width:12px;height:12px;border-radius:50%;background:linear-gradient(135deg,' + T[2] + ',' + T[3] + ')"></span><span>' + T[1] + '</span>';
+      b.className = 'drawer-theme-btn' + (curThemeKey === T[0] ? ' on' : '');
+      const grad = T[4] ? ('linear-gradient(135deg,' + (T[3] || T[2]) + ',' + (T[4] || T[3]) + ')') : ('linear-gradient(135deg,' + T[2] + ',' + T[3] + ')');
+      b.innerHTML = '<span class="drawer-theme-swatch" style="background:' + grad + '"></span><span>' + T[1] + '</span>';
       b.onclick = () => {
-        setTheme(T[0]);
-        openNavDrawer(); // refresh highlight
+        if(typeof window.applyTheme === 'function') window.applyTheme(T[0]);
+        else if(typeof applyTheme === 'function') applyTheme(T[0]);
+        else {
+          document.documentElement.setAttribute('data-theme', T[0]);
+          store.set('fwp-theme', T[0]);
+        }
+        openNavDrawer(); // refresh active highlight
+        if(typeof toast === 'function') toast('Theme: ' + T[1]);
       };
       tGrid.appendChild(b);
     });
@@ -7778,7 +7841,8 @@ function openNavDrawer(){
   // Update WhatsApp link
   const wa = $('#drawerWaBtn');
   if(wa){
-    wa.href = 'https://wa.me/?text=' + encodeURIComponent('Join my Friends HUB Party room: ' + roomLink());
+    const rLink = (typeof code !== 'undefined' && code) ? roomLink() : location.href;
+    wa.href = 'https://wa.me/?text=' + encodeURIComponent('Join my Friends HUB Party room: ' + rLink);
   }
 
   d.classList.add('open');
@@ -7807,13 +7871,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const copyB = $('#drawerCopyBtn');
   if(copyB) copyB.onclick = () => {
+    const rLink = (typeof code !== 'undefined' && code) ? roomLink() : location.href;
     if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(roomLink());
+      navigator.clipboard.writeText(rLink);
       toast('🔗 Invite link copied!');
     } else {
-      toast('Room link: ' + roomLink());
+      toast('Room link: ' + rLink);
     }
     closeNavDrawer();
+  };
+
+  const sixSenseBtn = $('#drawerSixSenseBtn');
+  if(sixSenseBtn) sixSenseBtn.onclick = () => {
+    const isOn = sixSenseBtn.classList.toggle('on');
+    sixSenseBtn.textContent = isOn ? 'ON' : 'OFF';
+    toast(isOn ? '🎧 Six Sense Audio Enabled' : 'Six Sense Audio Disabled');
   };
 
   const recB = $('#drawerReconnectBtn');
