@@ -1,6 +1,22 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>
+// Auto cache-buster: unregister stale service workers & clear stale HTML caches
+try {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(function(regs) {
+      for (var i = 0; i < regs.length; i++) regs[i].unregister();
+    });
+  }
+  if (window.caches) {
+    caches.keys().then(function(names) {
+      for (var i = 0; i < names.length; i++) caches.delete(names[i]);
+    });
+  }
+} catch(e){}
+</script>
+
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -4187,13 +4203,7 @@ if(bShow) bShow.onclick = e => {
   showCtrl(true);
 };
 
-const bTogUni = $('#bToggleUniStream');
-if(bTogUni) bTogUni.onclick = () => {
-  const bar = $('#uniStreamBar');
-  bar.classList.toggle('collapsed');
-  const isC = bar.classList.contains('collapsed');
-  bTogUni.textContent = isC ? '▼ Stream Options' : '▲ Hide Options';
-};
+
 
 ['mousemove','touchstart'].forEach(ev => stage.addEventListener(ev, () => {
   if (!ctrlForcedHidden) showCtrl(false);

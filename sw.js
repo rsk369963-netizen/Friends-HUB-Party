@@ -5,8 +5,8 @@
    - CSS & JS modules: Cache-First with version hash busting
    - API calls (Gemini, PeerJS signaling): Network-Only (real-time)
 */
-const CACHE_NAME = 'fhp-v1';
-const CDN_CACHE = 'fhp-cdn-v1';
+const CACHE_NAME = 'fhp-v3-redesign';
+const CDN_CACHE = 'fhp-cdn-v3';
 
 // Assets to pre-cache on install
 const PRECACHE_ASSETS = [
