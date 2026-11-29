@@ -6047,7 +6047,7 @@ const G=()=>GS?GAMES[GS.g]:null;
 const clone=o=>JSON.parse(JSON.stringify(o));
 
 /* ---------- host side ---------- */
-function pushState(){ send({t:'g_state',gs:GS?clone(GS):null,now:Date.now()}); onNewState(); gRender(); }
+function pushState(){ send({t:'g_state',gs:GS?clone(GS):null,now:Date.now()}); onNewState(); gRender(); if((window.ACTIVE_TOURNAMENT_MATCH || (GS && GS.isTournament)) && typeof updateTournamentArenaView === 'function'){ updateTournamentArenaView(); } }
 function pushBoard(){ send({t:'g_board',board:clone(BOARD)}); scoreRender(); }
 const capOf=()=>GS.mode&&GS.mode<6?GS.mode*2:GAMES[GS.g].max;
 function addPlayer(id,name,av,bot){ const g=GAMES[GS.g]; if(GS.status!=='lobby'||GS.players.length>=capOf()) return false; if(!bot&&GS.players.some(p=>p.id===id)) return false;
@@ -6313,7 +6313,7 @@ function onNewState(){
   if(GS&&GS.status==='lobby'&&GS.inv&&GS.inv[myId()]==='p'&&invSid!==GS.sid){ invSid=GS.sid; showInvite(); }
   if(GS&&GS.status==='lobby'&&lastLobbySid!==GS.sid){ lastLobbySid=GS.sid; const op=GS.players[0];
     if(op&&op.id!==myId()){ sysMsg(t('gOpened',{n:op.name,g:GAMES[GS.g].name})); if(curTab!=='G'){ const b=$('#gBadge'); if(b) b.hidden=false; } } }
-  if(GS&&GS.status==='play'&&meIdx()>=0&&curTab!=='G'){ showTab('G'); }
+  if(GS&&GS.status==='play'&&meIdx()>=0&&curTab!=='G' && !window.ACTIVE_TOURNAMENT_MATCH && !GS.isTournament){ showTab('G'); }
   if(GS&&GS.status==='over'&&celeKey!==GS.sid+':'+GS.ver){ celeKey=GS.sid+':'+GS.ver; setTimeout(showCele,900); }
 }
 
@@ -6706,9 +6706,12 @@ function showRules(k){ if(window.GL_rules) return window.GL_rules(k,GAMES[k]); c
   const r=(g.rules||'Play and score as high as you can.|Follow the on-screen buttons.|Highest score wins.').split('|'); c.appendChild(h('div','trophy',g.emoji)); c.appendChild(h('h2',null,g.name+' — Rules'));
   [['🎯 Goal',r[0]],['🎮 How to play',r[1]],['🏆 Scoring',r[2]],['🔵🔴 Teams',g.arc?'Blue vs Red. Each player plays own run; team total score adds up. Higher total wins. Admin sends request → accept → 4s countdown → everyone starts together.':'Players alternate Blue / Red colour. Admin sends request → accept → everyone starts together.']].forEach(x=>{ const d=h('div','glog'); d.style.cssText='text-align:left;margin:8px 0'; d.innerHTML='<b>'+x[0]+':</b> '+x[1]; c.appendChild(d); });
   c.appendChild(btn('primary','OK',()=>{ m.hidden=true; })); m.hidden=false; }
-function endGame(){ if(GS&&GS.status==='play'&&!confirm(t('gEnd')+'?')) return; gameSend({t:'g_close'}); }
-function leaveLocal(){ if(GS){ if(meIdx()>=0&&GS.status!=='over') gameSend({t:'g_leave'}); hideSid=GS.sid; viewKey=''; } gRender(); }
+function endGame(){ if(GS&&GS.status==='play'&&!confirm(t('gEnd')+'?')) return; gameSend({t:'g_close'}); if(window.ACTIVE_TOURNAMENT_MATCH || (GS && GS.isTournament)){ if(typeof showTab==='function') showTab('T'); if(typeof T_STATE!=='undefined'){ T_STATE.curView='fixtures'; if(typeof renderTournamentHub==='function') renderTournamentHub(); } } }
+function leaveLocal(){ if(window.ACTIVE_TOURNAMENT_MATCH || (GS && GS.isTournament)){ if(typeof showTab==='function') showTab('T'); if(typeof T_STATE!=='undefined'){ T_STATE.curView='fixtures'; if(typeof renderTournamentHub==='function') renderTournamentHub(); } return; } if(GS){ if(meIdx()>=0&&GS.status!=='over') gameSend({t:'g_leave'}); hideSid=GS.sid; viewKey=''; } gRender(); }
 function gRender(){
+  if((window.ACTIVE_TOURNAMENT_MATCH || (GS && GS.isTournament)) && typeof updateTournamentArenaView === 'function'){
+    updateTournamentArenaView();
+  }
   const box=$('#gbox'); if(!box) return;
   const key=!GS?'hub':GS.status==='lobby'?'lobby:'+GS.sid+':'+GS.players.length+':'+GS.players.map(p=>p.id).join(','):'play:'+GS.sid;
   if(!GS||hideSid===GS.sid){ viewKey='hub'; Snd.sync(false); document.body.classList.remove('ingame'); renderHub(box); return; }
@@ -6756,7 +6759,7 @@ function gRender(){
   g.render($('#gBody'),s,ctx);
   const gl=$('#gLog'); if(gl) gl.textContent=g.log?g.log(s,ctx):'';
 }
-setInterval(()=>{ if(GS&&GS.status==='play'&&G().live&&curTab==='G'&&!document.hidden) gRender(); },300);
+setInterval(()=>{ if(GS&&GS.status==='play'&&G().live&&!document.hidden){ if(curTab==='G') gRender(); else if(curTab==='T' && typeof updateTournamentArenaView === 'function') updateTournamentArenaView(); } },300);
 
 /* ---------- scoreboard ---------- */
 function scoreRender(){
@@ -9877,8 +9880,14 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if(m.t === 'tourn_match_start'){
       if(m.matchNum && m.gameId){
         if(typeof toast === 'function') toast('🎮 Tournament Match #' + m.matchNum + ' is starting!');
-        if(typeof showTab === 'function') showTab('G');
-        if(typeof openGameDialog === 'function') openGameDialog(m.gameId);
+        const trn = (typeof T_STATE !== 'undefined' && T_STATE.list ? T_STATE.list.find(t => t.id === m.trnId) : null) || (typeof getActiveTrn === 'function' ? getActiveTrn() : null);
+        const match = trn && trn.fixtures ? trn.fixtures.find(f => f.id === m.matchId || f.matchNum === m.matchNum) : null;
+        if(trn && match && typeof launchTournamentMatch === 'function'){
+          launchTournamentMatch(trn, match);
+        } else {
+          if(typeof showTab === 'function') showTab('T');
+          if(typeof renderTournamentHub === 'function') renderTournamentHub();
+        }
       }
     }
   };
@@ -10415,6 +10424,7 @@ document.addEventListener('DOMContentLoaded', () => {
     subNav.style.cssText = 'display:flex;gap:8px;margin-bottom:18px;overflow-x:auto;padding-bottom:4px';
 
     const NAV_ITEMS = [
+      ...(window.ACTIVE_TOURNAMENT_MATCH || T_STATE.curView === 'arena' ? [{ id: 'arena', label: '🎮 Live Match Arena', icon: '🎮' }] : []),
       { id: 'overview', label: '📊 Dashboard', icon: '📊' },
       { id: 'fixtures', label: '📅 Fixtures (' + (trn.fixtures ? trn.fixtures.length : 0) + ')', icon: '📅' },
       { id: 'points', label: '📈 Standings & Groups', icon: '📈' },
@@ -10444,6 +10454,9 @@ document.addEventListener('DOMContentLoaded', () => {
     box.appendChild(viewContainer);
 
     switch(T_STATE.curView){
+      case 'arena':
+        renderTournamentArenaView(viewContainer, trn);
+        break;
       case 'overview':
         renderOverviewView(viewContainer, trn, adminMode);
         break;
@@ -10762,18 +10775,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const playBtn = card.querySelector('.play-match-btn');
       if(playBtn){
         playBtn.onclick = () => {
-          window.ACTIVE_TOURNAMENT_MATCH = m;
-          m.status = 'live';
-          saveState();
-          // WebRTC broadcast match start
-          if(isHostAdmin() && typeof conns !== 'undefined' && conns.size > 0 && typeof rawSend !== 'undefined'){
-            conns.forEach(c => {
-              if(c.open) rawSend(c, stamp({ t: 'tourn_match_start', matchNum: m.matchNum, matchId: m.id, gameId: trn.gameId }));
-            });
-          }
-          if(typeof showTab === 'function') showTab('G');
-          if(typeof openGameDialog === 'function') openGameDialog(trn.gameId);
-          toast('🏆 Tournament Match #' + m.matchNum + ' launched with locked game: ' + trn.gameId.toUpperCase());
+          launchTournamentMatch(trn, m);
         };
       }
 
@@ -11588,6 +11590,403 @@ document.addEventListener('DOMContentLoaded', () => {
     };
   }
 
+  // Dedicated Tournament Match Game Launch Component
+  function launchTournamentMatch(trn, m){
+    if(!trn || !m) return;
+    const gameId = trn.gameId;
+    const curG = (typeof GAMES !== 'undefined' && GAMES[gameId]) ? GAMES[gameId] : null;
+
+    // Edge case: Game not found or invalid
+    if(!curG || typeof curG.init !== 'function' || typeof curG.render !== 'function'){
+      T_STATE.arenaError = {
+        gameId: gameId || 'Unknown',
+        match: m,
+        error: 'Selected game "' + (gameId || 'Unknown') + '" was not found in the game engine catalog.'
+      };
+      T_STATE.curView = 'arena';
+      if(typeof showTab === 'function') showTab('T');
+      renderTournamentHub();
+      if(typeof toast === 'function') toast('⚠️ Failed to load selected tournament game: ' + (gameId || 'Unknown'));
+      return;
+    }
+
+    // Determine current user
+    const curUserName = getCurrentUserName().toLowerCase();
+    const curUserId = getCurrentUserId();
+    const p1IsMe = (m.p1.id === curUserId || (m.p1.name && m.p1.name.toLowerCase() === curUserName));
+    const p2IsMe = (m.p2.id === curUserId || (m.p2.name && m.p2.name.toLowerCase() === curUserName));
+
+    const p1 = {
+      id: m.p1.isBot ? (m.p1.id || 'bot_1') : (p1IsMe ? curUserId : (m.p1.id || 'p1')),
+      name: m.p1.name,
+      av: m.p1.avatar || m.p1.av || (m.p1.isBot ? '🤖' : '👤'),
+      bot: !!m.p1.isBot
+    };
+    const p2 = {
+      id: m.p2.isBot ? (m.p2.id || 'bot_2') : (p2IsMe ? curUserId : (m.p2.id || 'p2')),
+      name: m.p2.name,
+      av: m.p2.avatar || m.p2.av || (m.p2.isBot ? '🤖' : '👥'),
+      bot: !!m.p2.isBot
+    };
+
+    const matchPlayers = [p1, p2];
+    while(matchPlayers.length < Math.max(1, curG.min)){
+      matchPlayers.push({
+        id: 'bot' + (++SID2),
+        name: BOTN[matchPlayers.filter(p => p.bot).length % BOTN.length] + ' 🤖',
+        av: '🤖',
+        bot: true
+      });
+    }
+
+    // Edge case: Exception during init
+    let initialGameState = null;
+    try {
+      initialGameState = curG.init(matchPlayers.length, matchPlayers);
+    } catch(err){
+      console.error('Tournament Game Init Error:', err);
+      T_STATE.arenaError = {
+        gameId: gameId,
+        match: m,
+        error: err && err.message ? err.message : 'Error executing game initialization'
+      };
+      T_STATE.curView = 'arena';
+      if(typeof showTab === 'function') showTab('T');
+      renderTournamentHub();
+      if(typeof toast === 'function') toast('⚠️ Game load error: ' + (err && err.message ? err.message : 'Unknown'));
+      return;
+    }
+
+    // Success State
+    T_STATE.arenaError = null;
+    window.ACTIVE_TOURNAMENT_MATCH = m;
+    m.status = 'live';
+    saveState();
+
+    // Broadcast WebRTC match start
+    if(isHostAdmin() && typeof conns !== 'undefined' && conns.size > 0 && typeof rawSend !== 'undefined'){
+      conns.forEach(c => {
+        if(c.open) rawSend(c, stamp({
+          t: 'tourn_match_start',
+          matchNum: m.matchNum,
+          matchId: m.id,
+          gameId: trn.gameId,
+          trnId: trn.id,
+          p1: m.p1,
+          p2: m.p2
+        }));
+      });
+    }
+
+    // Set up global GS for multiplayer sync & bot engine
+    isHost = isHostAdmin();
+    GS = {
+      g: trn.gameId,
+      status: 'play',
+      sid: ++SID,
+      local2P: false,
+      isTournament: true,
+      tournamentMatchId: m.id,
+      tournamentId: trn.id,
+      players: matchPlayers,
+      s: initialGameState,
+      res: null,
+      ver: 1,
+      mode: 0,
+      inv: {},
+      startAt: Date.now() + 400
+    };
+    for(const k in botAt) delete botAt[k];
+
+    // Mount and display Tournament Arena
+    T_STATE.curView = 'arena';
+    if(typeof pushState === 'function') pushState();
+    if(typeof showTab === 'function') showTab('T');
+    renderTournamentHub();
+    if(typeof toast === 'function') toast('🏆 Match #' + m.matchNum + ' Launched: ' + curG.name.toUpperCase());
+  }
+  window.launchTournamentMatch = launchTournamentMatch;
+
+  // Real-time Tournament Arena Update Engine
+  function updateTournamentArenaView(){
+    if(!T_STATE || T_STATE.curView !== 'arena') return;
+    const boardEl = document.getElementById('trnGameBoard');
+    if(!boardEl || !window.ACTIVE_TOURNAMENT_MATCH || !GS || !GS.s) return;
+    const trn = getActiveTrn();
+    if(!trn) return;
+    const curG = GAMES[trn.gameId];
+    if(!curG || typeof curG.render !== 'function') return;
+
+    const s = GS.s;
+    const me = meIdx();
+    const act = curG.actors ? curG.actors(s) : [];
+    const wait = GS.status === 'play' && GS.startAt && Date.now() < GS.startAt;
+    const is2p = GS.local2P;
+    const canAct = GS.status === 'play' && (me >= 0 && act.includes(me)) && (curG.arc || !wait);
+
+    const ctx = {
+      me: me,
+      can: canAct,
+      startAt: GS.startAt,
+      players: GS.players,
+      now: () => Date.now(),
+      sid: GS.sid,
+      rerender: updateTournamentArenaView,
+      act: (a) => {
+        if(isHost){
+          doAct(me >= 0 ? me : 0, a, Date.now());
+        } else {
+          gameSend({ t: 'g_act', a });
+        }
+      }
+    };
+
+    curG.render(boardEl, s, ctx);
+    const logEl = document.getElementById('trnGameLog');
+    if(logEl) logEl.textContent = curG.log ? curG.log(s, ctx) : '';
+
+    // Update Turn Indicators
+    const p1Chip = document.getElementById('trnP1Chip');
+    const p2Chip = document.getElementById('trnP2Chip');
+    if(p1Chip) p1Chip.classList.toggle('act', act.includes(0) && GS.status === 'play');
+    if(p2Chip) p2Chip.classList.toggle('act', act.includes(1) && GS.status === 'play');
+
+    const statusEl = document.getElementById('trnGameStatusText');
+    if(statusEl){
+      if(wait){
+        statusEl.textContent = '⏳ Starting in ' + Math.ceil((GS.startAt - Date.now()) / 1000) + 's...';
+      } else if(GS.status === 'play'){
+        if(act.length === 0){
+          statusEl.textContent = '🟢 LIVE MATCH IN PROGRESS';
+        } else if(me >= 0 && act.includes(me)){
+          statusEl.textContent = '⚡ YOUR TURN!';
+          statusEl.style.color = 'var(--gold)';
+        } else {
+          const waitingNames = act.map(i => (GS.players[i] ? GS.players[i].name : 'Opponent')).join(', ');
+          statusEl.textContent = 'Waiting for ' + waitingNames + '...';
+          statusEl.style.color = '#a5b4fc';
+        }
+      }
+    }
+  }
+  window.updateTournamentArenaView = updateTournamentArenaView;
+
+  // Render the Immersive Tournament Game Arena
+  function renderTournamentArenaView(container, trn){
+    if(!container) return;
+    container.innerHTML = '';
+
+    // 1. Error Boundary Display
+    if(T_STATE.arenaError){
+      const err = T_STATE.arenaError;
+      const errorCard = document.createElement('div');
+      errorCard.className = 'tournament-arena-error glass';
+      errorCard.style.cssText = 'margin:24px auto;max-width:540px;padding:32px 24px;border-radius:24px;text-align:center;border:1.5px solid rgba(239,68,68,.4);background:linear-gradient(135deg,rgba(239,68,68,.16),rgba(0,0,0,.5));box-shadow:0 18px 45px rgba(0,0,0,.5);animation:fadeIn .3s ease';
+      errorCard.innerHTML = '<div style="font-size:48px;margin-bottom:12px">⚠️</div>' +
+        '<h3 style="font-size:20px;font-weight:800;color:#fca5a5;margin:0 0 8px">Selected Game Failed to Load</h3>' +
+        '<p style="font-size:14px;color:rgba(255,255,255,.85);line-height:1.6;margin:0 0 20px">' +
+        'The selected tournament game <b>"' + escapeHtml(err.gameId || 'Unknown') + '"</b> could not be loaded into the match arena.<br>' +
+        '<span style="font-size:12.5px;color:#f87171;opacity:.9">' + escapeHtml(err.error || 'Game definition is missing or failed to initialize') + '</span>' +
+        '</p>' +
+        '<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">' +
+        '<button class="primary trn-retry-btn" style="padding:10px 22px;border-radius:12px;font-weight:700">🔄 Retry Game Launch</button>' +
+        '<button class="gbtn trn-return-btn" style="padding:10px 22px;border-radius:12px">← Return to Fixtures</button>' +
+        '</div>';
+
+      const retryBtn = errorCard.querySelector('.trn-retry-btn');
+      if(retryBtn){
+        retryBtn.onclick = () => {
+          T_STATE.arenaError = null;
+          launchTournamentMatch(trn, err.match);
+        };
+      }
+      const returnBtn = errorCard.querySelector('.trn-return-btn');
+      if(returnBtn){
+        returnBtn.onclick = () => {
+          T_STATE.arenaError = null;
+          T_STATE.curView = 'fixtures';
+          renderTournamentHub();
+        };
+      }
+      container.appendChild(errorCard);
+      return;
+    }
+
+    const m = window.ACTIVE_TOURNAMENT_MATCH;
+    if(!m || !GS || !GS.s){
+      container.innerHTML = '<div class="glass" style="margin:20px auto;max-width:480px;padding:28px 20px;text-align:center;border-radius:20px">' +
+        '<p style="color:var(--muted);margin:0 0 14px">No active tournament match is running.</p>' +
+        '<button class="primary" onclick="T_STATE.curView=\'fixtures\';renderTournamentHub()">View Fixtures &amp; Matches</button>' +
+        '</div>';
+      return;
+    }
+
+    const curG = GAMES[trn.gameId];
+    if(!curG){
+      T_STATE.arenaError = { gameId: trn.gameId, match: m, error: 'Game object not found in GAMES catalog' };
+      renderTournamentArenaView(container, trn);
+      return;
+    }
+
+    const arenaCard = document.createElement('div');
+    arenaCard.id = 'trnArenaCard';
+    arenaCard.className = 'tournament-arena-card glass';
+    arenaCard.style.cssText = 'position:relative;padding:16px 20px;border-radius:24px;border:1.5px solid rgba(139,92,246,.35);background:linear-gradient(135deg,rgba(15,10,30,.85),rgba(20,15,40,.7));box-shadow:0 18px 45px rgba(0,0,0,.5);margin-bottom:20px';
+
+    // 1. Top Controls Header
+    const topBar = document.createElement('div');
+    topBar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:12px';
+
+    const leftControls = document.createElement('div');
+    leftControls.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap';
+
+    const backBtn = document.createElement('button');
+    backBtn.className = 'gbtn';
+    backBtn.style.cssText = 'padding:6px 14px;font-size:12.5px;border-radius:10px;font-weight:600';
+    backBtn.innerHTML = '← Return to Fixtures';
+    backBtn.onclick = () => {
+      if(m.status === 'live'){
+        if(confirm('Return to Tournament Fixtures? Your match will remain live.')){
+          T_STATE.curView = 'fixtures';
+          renderTournamentHub();
+        }
+      } else {
+        T_STATE.curView = 'fixtures';
+        renderTournamentHub();
+      }
+    };
+    leftControls.appendChild(backBtn);
+
+    const matchBadge = document.createElement('span');
+    matchBadge.className = 'pill';
+    matchBadge.style.cssText = 'font-size:12px;font-weight:800;background:rgba(139,92,246,.25);color:#c4b5fd;border:1px solid rgba(139,92,246,.4)';
+    matchBadge.innerHTML = '🏆 Match #' + m.matchNum + ' · Round ' + (m.round || 1) + (m.group ? ' (Group ' + m.group + ')' : '');
+    leftControls.appendChild(matchBadge);
+
+    topBar.appendChild(leftControls);
+
+    const rightControls = document.createElement('div');
+    rightControls.style.cssText = 'display:flex;align-items:center;gap:8px';
+
+    const rulesBtn = document.createElement('button');
+    rulesBtn.className = 'gbtn';
+    rulesBtn.title = 'Rules & Controls';
+    rulesBtn.style.cssText = 'padding:6px 12px;font-size:12px;border-radius:10px';
+    rulesBtn.innerHTML = '📖 Rules';
+    rulesBtn.onclick = () => {
+      if(typeof showRules === 'function') showRules(trn.gameId);
+      else toast('Game: ' + curG.name + ' - Follow standard match rules.');
+    };
+    rightControls.appendChild(rulesBtn);
+
+    const fsBtn = document.createElement('button');
+    fsBtn.className = 'gbtn';
+    fsBtn.title = 'Toggle Fullscreen';
+    fsBtn.style.cssText = 'padding:6px 10px;font-size:13px;border-radius:10px';
+    fsBtn.innerHTML = '⛶';
+    fsBtn.onclick = () => {
+      if(!document.fullscreenElement){
+        if(arenaCard.requestFullscreen) arenaCard.requestFullscreen();
+      } else {
+        if(document.exitFullscreen) document.exitFullscreen();
+      }
+    };
+    rightControls.appendChild(fsBtn);
+
+    if(isHostAdmin()){
+      const forfeitBtn = document.createElement('button');
+      forfeitBtn.className = 'gbtn';
+      forfeitBtn.title = 'End or abandon match';
+      forfeitBtn.style.cssText = 'padding:6px 12px;font-size:12px;border-radius:10px;background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.35);color:#fca5a5';
+      forfeitBtn.innerHTML = '⏹ End Match';
+      forfeitBtn.onclick = () => {
+        if(confirm('Are you sure you want to end this match early?')){
+          endGame();
+          T_STATE.curView = 'fixtures';
+          renderTournamentHub();
+        }
+      };
+      rightControls.appendChild(forfeitBtn);
+    }
+
+    topBar.appendChild(rightControls);
+    arenaCard.appendChild(topBar);
+
+    // 2. Versus & Status Banner
+    const vsBanner = document.createElement('div');
+    vsBanner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);margin-bottom:14px;flex-wrap:wrap';
+
+    const act = curG.actors ? curG.actors(GS.s) : [];
+
+    // P1 Chip
+    const p1Chip = document.createElement('div');
+    p1Chip.id = 'trnP1Chip';
+    p1Chip.className = 'gchip' + (act.includes(0) && GS.status === 'play' ? ' act' : '');
+    p1Chip.style.setProperty('--gc', '#3b82f6');
+    p1Chip.style.cssText = 'padding:6px 14px 6px 8px;font-size:13.5px';
+    p1Chip.innerHTML = '<span class="av" style="background:#3b82f6">' + (m.p1.avatar || (m.p1.isBot ? '🤖' : '👤')) + '</span>' +
+      '<b>' + escapeHtml(m.p1.name) + '</b>' +
+      (m.p1.isBot ? ' <span style="font-size:10px;background:rgba(236,72,153,.2);color:#f472b6;padding:1px 5px;border-radius:4px">BOT</span>' : '');
+    vsBanner.appendChild(p1Chip);
+
+    // Center Info
+    const centerInfo = document.createElement('div');
+    centerInfo.style.cssText = 'text-align:center;flex:1;min-width:160px';
+    centerInfo.innerHTML = '<div style="font-size:13px;font-weight:800;color:var(--gold)">' +
+      '🔒 ' + curG.emoji + ' ' + escapeHtml(curG.name) + '</div>' +
+      '<div id="trnGameStatusText" style="font-size:12px;font-weight:700;color:#60a5fa;margin-top:2px">🟢 LIVE TOURNAMENT MATCH</div>';
+    vsBanner.appendChild(centerInfo);
+
+    // P2 Chip
+    const p2Chip = document.createElement('div');
+    p2Chip.id = 'trnP2Chip';
+    p2Chip.className = 'gchip' + (act.includes(1) && GS.status === 'play' ? ' act' : '');
+    p2Chip.style.setProperty('--gc', '#ef4444');
+    p2Chip.style.cssText = 'padding:6px 14px 6px 8px;font-size:13.5px';
+    p2Chip.innerHTML = '<span class="av" style="background:#ef4444">' + (m.p2.avatar || (m.p2.isBot ? '🤖' : '👤')) + '</span>' +
+      '<b>' + escapeHtml(m.p2.name) + '</b>' +
+      (m.p2.isBot ? ' <span style="font-size:10px;background:rgba(236,72,153,.2);color:#f472b6;padding:1px 5px;border-radius:4px">BOT</span>' : '');
+    vsBanner.appendChild(p2Chip);
+
+    arenaCard.appendChild(vsBanner);
+
+    // 3. Game Board Container
+    const boardEl = document.createElement('div');
+    boardEl.id = 'trnGameBoard';
+    boardEl.className = 'gbody';
+    boardEl.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:280px;padding:8px 0;width:100%';
+    arenaCard.appendChild(boardEl);
+
+    // 4. Game Log Container
+    const logEl = document.createElement('div');
+    logEl.id = 'trnGameLog';
+    logEl.className = 'glog';
+    logEl.style.cssText = 'text-align:center;font-size:13px;color:var(--muted);min-height:22px;margin-bottom:8px';
+    arenaCard.appendChild(logEl);
+
+    // 5. Reaction Bar
+    const reactBar = document.createElement('div');
+    reactBar.className = 'g-react-bar';
+    reactBar.style.cssText = 'display:flex;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap';
+    ['🔥', '👏', '⚡', '❤️', '🎉', '😂'].forEach(e => {
+      const rb = document.createElement('button');
+      rb.type = 'button';
+      rb.className = 'g-react-pill';
+      rb.textContent = e;
+      rb.onclick = () => {
+        if(typeof sendReact === 'function') sendReact(e);
+        else if(typeof showFloat === 'function') showFloat(e);
+      };
+      reactBar.appendChild(rb);
+    });
+    arenaCard.appendChild(reactBar);
+
+    container.appendChild(arenaCard);
+
+    // Initial Mount
+    updateTournamentArenaView();
+  }
+
   // Hook tournament result into game finish
   window.checkActiveTournamentResult = function(gameKey, result){
     if(!window.ACTIVE_TOURNAMENT_MATCH) return;
@@ -11603,10 +12002,10 @@ document.addEventListener('DOMContentLoaded', () => {
         match.winnerId = 'draw';
       } else {
         if(result.rank[0] === 0){
-          s1 = 3; s2 = 1;
+          s1 = 2; s2 = 0;
           match.winnerId = match.p1.id;
         } else {
-          s1 = 1; s2 = 3;
+          s1 = 0; s2 = 2;
           match.winnerId = match.p2.id;
         }
       }
@@ -11617,8 +12016,13 @@ document.addEventListener('DOMContentLoaded', () => {
       checkAndAdvanceTournament(trn);
       saveState();
       window.ACTIVE_TOURNAMENT_MATCH = null;
+      if(typeof GS !== 'undefined' && GS) GS.isTournament = false;
       const winnerName = match.winnerId === 'draw' ? 'Draw!' : 'Winner: ' + (match.winnerId === match.p1.id ? match.p1.name : match.p2.name);
       toast('🏆 Tournament Match #' + match.matchNum + ' Completed! ' + winnerName);
+      
+      // Return user to Tournament Fixtures screen
+      T_STATE.curView = 'fixtures';
+      if(typeof showTab === 'function') showTab('T');
       renderTournamentHub();
     }
   };
