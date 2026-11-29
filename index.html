@@ -6957,7 +6957,33 @@ function applyTheme(k){
 applyLang();
 gRender(); scoreRender();
 window.arcade=arcade; window.GAMES=GAMES; window.ORDER=ORDER; window.renderHub=renderHub; window.gRender=gRender;
-window.__ch={chLegal,chPlay}; window.__GAMES=GAMES; window.__gm={hostGame,gameTick,getGS:()=>GS,setGS:v=>{ GS=v; },getBoard:()=>BOARD};
+window.__ch={chLegal,chPlay}; window.__GAMES=GAMES; window.__gm={hostGame,gameTick,getGS:()=>GS,setGS:v=>{ GS=v; window.GS=v; },getBoard:()=>BOARD};
+window.getGS = () => GS;
+window.setGS = v => { GS = v; window.GS = v; };
+window.GS = GS;
+window.doGameAct = doAct;
+window.initTournamentGameSession = function(gameId, matchPlayers, matchId, trnId, initialGameState){
+  isHost = (typeof isHostAdmin === 'function' ? isHostAdmin() : (typeof isHost !== 'undefined' && isHost));
+  GS = {
+    g: gameId,
+    status: 'play',
+    sid: ++SID,
+    local2P: false,
+    isTournament: true,
+    tournamentMatchId: matchId,
+    tournamentId: trnId,
+    players: matchPlayers,
+    s: initialGameState,
+    res: null,
+    ver: 1,
+    mode: 0,
+    inv: {},
+    startAt: Date.now() + 400
+  };
+  window.GS = GS;
+  for(const k in botAt) delete botAt[k];
+  return GS;
+};
 })();
 </script>
 <script>
@@ -11630,10 +11656,12 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const matchPlayers = [p1, p2];
+    const botList = (typeof BOTN !== 'undefined' ? BOTN : ['Bolt','Maya','Rocky','Zara','Neo','Pixel','Vega','Dash','Blaze','Echo']);
+    let botCounter = 0;
     while(matchPlayers.length < Math.max(1, curG.min)){
       matchPlayers.push({
-        id: 'bot' + (++SID2),
-        name: BOTN[matchPlayers.filter(p => p.bot).length % BOTN.length] + ' 🤖',
+        id: 'bot_trn_' + (++botCounter) + '_' + Math.random().toString(36).slice(2, 6),
+        name: botList[matchPlayers.filter(p => p.bot).length % botList.length] + ' 🤖',
         av: '🤖',
         bot: true
       });
@@ -11679,24 +11707,27 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Set up global GS for multiplayer sync & bot engine
-    isHost = isHostAdmin();
-    GS = {
-      g: trn.gameId,
-      status: 'play',
-      sid: ++SID,
-      local2P: false,
-      isTournament: true,
-      tournamentMatchId: m.id,
-      tournamentId: trn.id,
-      players: matchPlayers,
-      s: initialGameState,
-      res: null,
-      ver: 1,
-      mode: 0,
-      inv: {},
-      startAt: Date.now() + 400
-    };
-    for(const k in botAt) delete botAt[k];
+    if(typeof window.initTournamentGameSession === 'function'){
+      window.initTournamentGameSession(trn.gameId, matchPlayers, m.id, trn.id, initialGameState);
+    } else {
+      window.GS = {
+        g: trn.gameId,
+        status: 'play',
+        sid: Date.now(),
+        local2P: false,
+        isTournament: true,
+        tournamentMatchId: m.id,
+        tournamentId: trn.id,
+        players: matchPlayers,
+        s: initialGameState,
+        res: null,
+        ver: 1,
+        mode: 0,
+        inv: {},
+        startAt: Date.now() + 400
+      };
+      if(typeof window.setGS === 'function') window.setGS(window.GS);
+    }
 
     // Mount and display Tournament Arena
     T_STATE.curView = 'arena';
@@ -11711,32 +11742,36 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateTournamentArenaView(){
     if(!T_STATE || T_STATE.curView !== 'arena') return;
     const boardEl = document.getElementById('trnGameBoard');
-    if(!boardEl || !window.ACTIVE_TOURNAMENT_MATCH || !GS || !GS.s) return;
+    const gs = typeof window.getGS === 'function' ? window.getGS() : (window.GS || null);
+    if(!boardEl || !window.ACTIVE_TOURNAMENT_MATCH || !gs || !gs.s) return;
     const trn = getActiveTrn();
     if(!trn) return;
-    const curG = GAMES[trn.gameId];
+    const curG = (typeof GAMES !== 'undefined' && GAMES[trn.gameId]) ? GAMES[trn.gameId] : null;
     if(!curG || typeof curG.render !== 'function') return;
 
-    const s = GS.s;
-    const me = meIdx();
+    const s = gs.s;
+    const curUid = getCurrentUserId();
+    const me = (typeof meIdx === 'function') ? meIdx() : (gs.players ? gs.players.findIndex(p => p.id === curUid) : -1);
     const act = curG.actors ? curG.actors(s) : [];
-    const wait = GS.status === 'play' && GS.startAt && Date.now() < GS.startAt;
-    const is2p = GS.local2P;
-    const canAct = GS.status === 'play' && (me >= 0 && act.includes(me)) && (curG.arc || !wait);
+    const wait = gs.status === 'play' && gs.startAt && Date.now() < gs.startAt;
+    const is2p = gs.local2P;
+    const canAct = gs.status === 'play' && (me >= 0 && act.includes(me)) && (curG.arc || !wait);
 
     const ctx = {
       me: me,
       can: canAct,
-      startAt: GS.startAt,
-      players: GS.players,
+      startAt: gs.startAt,
+      players: gs.players,
       now: () => Date.now(),
-      sid: GS.sid,
+      sid: gs.sid,
       rerender: updateTournamentArenaView,
       act: (a) => {
-        if(isHost){
-          doAct(me >= 0 ? me : 0, a, Date.now());
+        if(typeof isHost !== 'undefined' ? isHost : isHostAdmin()){
+          if(typeof doAct === 'function') doAct(me >= 0 ? me : 0, a, Date.now());
+          else if(typeof window.doGameAct === 'function') window.doGameAct(me >= 0 ? me : 0, a, Date.now());
+          else if(typeof gameSend === 'function') gameSend({ t: 'g_act', a });
         } else {
-          gameSend({ t: 'g_act', a });
+          if(typeof gameSend === 'function') gameSend({ t: 'g_act', a });
         }
       }
     };
@@ -11748,21 +11783,21 @@ document.addEventListener('DOMContentLoaded', () => {
     // Update Turn Indicators
     const p1Chip = document.getElementById('trnP1Chip');
     const p2Chip = document.getElementById('trnP2Chip');
-    if(p1Chip) p1Chip.classList.toggle('act', act.includes(0) && GS.status === 'play');
-    if(p2Chip) p2Chip.classList.toggle('act', act.includes(1) && GS.status === 'play');
+    if(p1Chip) p1Chip.classList.toggle('act', act.includes(0) && gs.status === 'play');
+    if(p2Chip) p2Chip.classList.toggle('act', act.includes(1) && gs.status === 'play');
 
     const statusEl = document.getElementById('trnGameStatusText');
     if(statusEl){
       if(wait){
-        statusEl.textContent = '⏳ Starting in ' + Math.ceil((GS.startAt - Date.now()) / 1000) + 's...';
-      } else if(GS.status === 'play'){
+        statusEl.textContent = '⏳ Starting in ' + Math.ceil((gs.startAt - Date.now()) / 1000) + 's...';
+      } else if(gs.status === 'play'){
         if(act.length === 0){
           statusEl.textContent = '🟢 LIVE MATCH IN PROGRESS';
         } else if(me >= 0 && act.includes(me)){
           statusEl.textContent = '⚡ YOUR TURN!';
           statusEl.style.color = 'var(--gold)';
         } else {
-          const waitingNames = act.map(i => (GS.players[i] ? GS.players[i].name : 'Opponent')).join(', ');
+          const waitingNames = act.map(i => (gs.players[i] ? gs.players[i].name : 'Opponent')).join(', ');
           statusEl.textContent = 'Waiting for ' + waitingNames + '...';
           statusEl.style.color = '#a5b4fc';
         }
@@ -11812,8 +11847,9 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    const gs = typeof window.getGS === 'function' ? window.getGS() : (window.GS || null);
     const m = window.ACTIVE_TOURNAMENT_MATCH;
-    if(!m || !GS || !GS.s){
+    if(!m || !gs || !gs.s){
       container.innerHTML = '<div class="glass" style="margin:20px auto;max-width:480px;padding:28px 20px;text-align:center;border-radius:20px">' +
         '<p style="color:var(--muted);margin:0 0 14px">No active tournament match is running.</p>' +
         '<button class="primary" onclick="T_STATE.curView=\'fixtures\';renderTournamentHub()">View Fixtures &amp; Matches</button>' +
@@ -11916,12 +11952,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const vsBanner = document.createElement('div');
     vsBanner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);margin-bottom:14px;flex-wrap:wrap';
 
-    const act = curG.actors ? curG.actors(GS.s) : [];
+    const act = curG.actors ? curG.actors(gs.s) : [];
 
     // P1 Chip
     const p1Chip = document.createElement('div');
     p1Chip.id = 'trnP1Chip';
-    p1Chip.className = 'gchip' + (act.includes(0) && GS.status === 'play' ? ' act' : '');
+    p1Chip.className = 'gchip' + (act.includes(0) && gs.status === 'play' ? ' act' : '');
     p1Chip.style.setProperty('--gc', '#3b82f6');
     p1Chip.style.cssText = 'padding:6px 14px 6px 8px;font-size:13.5px';
     p1Chip.innerHTML = '<span class="av" style="background:#3b82f6">' + (m.p1.avatar || (m.p1.isBot ? '🤖' : '👤')) + '</span>' +
@@ -11940,7 +11976,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // P2 Chip
     const p2Chip = document.createElement('div');
     p2Chip.id = 'trnP2Chip';
-    p2Chip.className = 'gchip' + (act.includes(1) && GS.status === 'play' ? ' act' : '');
+    p2Chip.className = 'gchip' + (act.includes(1) && gs.status === 'play' ? ' act' : '');
     p2Chip.style.setProperty('--gc', '#ef4444');
     p2Chip.style.cssText = 'padding:6px 14px 6px 8px;font-size:13.5px';
     p2Chip.innerHTML = '<span class="av" style="background:#ef4444">' + (m.p2.avatar || (m.p2.isBot ? '🤖' : '👤')) + '</span>' +
