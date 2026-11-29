@@ -4549,6 +4549,7 @@ function onData(m){
   if(typeof m.t==='string' && m.t.indexOf('x_')===0){ if(window.expMsg) expMsg(m); return; }
   if(typeof m.t==='string' && m.t.indexOf('g_')===0){ if(window.gameMsg) gameMsg(m); return; }
   if(typeof m.t==='string' && m.t.indexOf('pp_')===0){ if(window.ppMsg) ppMsg(m); return; }
+  if(typeof m.t==='string' && m.t.indexOf('tourn_')===0){ if(window.tournMsg) window.tournMsg(m); return; }
   if(m.t==='vw'){ if(window.vwMsg) window.vwMsg(m); if(isHost) conns.forEach(c=>{ if(c.peer!==m.fid) rawSend(c,m); }); return; }
   if(state.mode==='stream' && (m.t==='play'||m.t==='pause'||m.t==='seek'||m.t==='hb')){
     const sh=state.sh||(state.sh={time:0,dur:0,playing:false,rate:1,at:Date.now()});
@@ -6134,6 +6135,8 @@ function finish(o){
     n: n
   });
   BOARD.hist.length = Math.min(BOARD.hist.length, 20);
+
+  if(typeof window.checkActiveTournamentResult === 'function') window.checkActiveTournamentResult(GS.g, res);
 
   pushState();
   pushBoard();
@@ -9820,141 +9823,310 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 
 <script id="tournament-engine-js">
-/* ==================== FRIENDS HUB PARTY — TOURNAMENT MANAGEMENT SYSTEM ==================== */
+/* ==================== FRIENDS HUB PARTY — HOST-CONTROLLED AUTOMATIC TOURNAMENT SYSTEM ==================== */
 (function(){
   'use strict';
 
-  // Authoritative State
-  const STORAGE_KEY = 'fwp-tournaments-v2';
+  // Storage key bumped to v3 to guarantee zero legacy or hardcoded data
+  const STORAGE_KEY = 'fwp-tournaments-v3';
   let T_STATE = {
     list: [],
     activeId: null,
-    curView: 'list' // 'list', 'create', 'fixtures', 'points', 'bracket', 'champion'
+    curView: 'overview' // 'overview', 'fixtures', 'points', 'bracket', 'champion', 'participants', 'create', 'list'
   };
 
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if(saved) T_STATE = Object.assign(T_STATE, JSON.parse(saved));
+    if(saved){
+      const parsed = JSON.parse(saved);
+      if(parsed && Array.isArray(parsed.list)) T_STATE = Object.assign(T_STATE, parsed);
+    }
   } catch(e){}
 
+  // Authoritative State Saving & WebRTC Broadcast
   const saveState = () => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ list: T_STATE.list, activeId: T_STATE.activeId }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ list: T_STATE.list, activeId: T_STATE.activeId, curView: T_STATE.curView }));
     } catch(e){}
-    // Broadcast if host
-    if(typeof isHost !== 'undefined' && isHost && typeof conns !== 'undefined' && conns.size > 0 && typeof rawSend !== 'undefined'){
+
+    // WebRTC broadcast if host
+    if(isHostAdmin() && typeof conns !== 'undefined' && conns.size > 0 && typeof rawSend !== 'undefined'){
       conns.forEach(c => {
-        if(c.open) rawSend(c, stamp({ t: 'tourn_sync', data: { list: T_STATE.list, activeId: T_STATE.activeId } }));
+        if(c.open){
+          try {
+            rawSend(c, stamp({ t: 'tourn_sync', data: { list: T_STATE.list, activeId: T_STATE.activeId } }));
+          } catch(err){}
+        }
       });
     }
   };
 
-  window.applyTournamentSync = function(data){
-    if(!data) return;
-    T_STATE.list = data.list || [];
-    T_STATE.activeId = data.activeId || null;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch(e){}
-    if(typeof renderTournamentHub === 'function') renderTournamentHub();
+  // WebRTC message receiver
+  window.tournMsg = function(m){
+    if(!m || typeof m !== 'object') return;
+    if(m.t === 'tourn_sync' && m.data){
+      if(!isHostAdmin()){
+        T_STATE.list = m.data.list || [];
+        T_STATE.activeId = m.data.activeId || null;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(m.data)); } catch(e){}
+        if(typeof renderTournamentHub === 'function') renderTournamentHub();
+      }
+    } else if(m.t === 'tourn_match_start'){
+      if(m.matchNum && m.gameId){
+        if(typeof toast === 'function') toast('🎮 Tournament Match #' + m.matchNum + ' is starting!');
+        if(typeof showTab === 'function') showTab('G');
+        if(typeof openGameDialog === 'function') openGameDialog(m.gameId);
+      }
+    }
   };
 
-  const getActiveTrn = () => T_STATE.list.find(t => t.id === T_STATE.activeId) || T_STATE.list[0] || null;
-
-  const isAdmin = () => {
+  // Identity & Permissions
+  function isHostAdmin(){
     if(typeof isHost !== 'undefined' && isHost) return true;
     if(typeof code !== 'undefined' && code === 'LOCAL') return true;
     if(typeof store !== 'undefined' && store.get('fwp-is-admin') === '1') return true;
+    if(typeof state !== 'undefined' && state && state.host) return true;
     return false;
-  };
+  }
+
+  function getCurrentUserName(){
+    if(typeof myName === 'function'){
+      const n = myName();
+      if(n) return String(n).trim();
+    }
+    if(typeof store !== 'undefined'){
+      const n = store.get('fwp-name');
+      if(n) return String(n).trim();
+    }
+    return '';
+  }
+
+  function getCurrentUserId(){
+    if(typeof myId === 'function') return String(myId()).trim();
+    return '';
+  }
+
+  function getActiveTrn(){
+    return T_STATE.list.find(t => t.id === T_STATE.activeId) || T_STATE.list[0] || null;
+  }
+
+  // Check if current user is assigned to this match
+  function canUserPlayMatch(m, trn){
+    if(isHostAdmin()) return true;
+    const uName = getCurrentUserName().toLowerCase();
+    const uId = getCurrentUserId();
+    if(!uName && !uId) return false;
+
+    const checkPart = (p) => {
+      if(!p) return false;
+      if(p.id && (p.id === uId || p.id.toLowerCase() === uName)) return true;
+      if(p.name && p.name.toLowerCase() === uName) return true;
+      if(Array.isArray(p.players)){
+        return p.players.some(pl => (pl.name && pl.name.toLowerCase() === uName) || (pl.id && pl.id === uId));
+      }
+      return false;
+    };
+    return checkPart(m.p1) || checkPart(m.p2);
+  }
+
+  // Retrieve Authorized Games from Catalog
+  function getAuthorizedGameList(){
+    const list = [];
+    if(typeof ORDER !== 'undefined' && Array.isArray(ORDER) && typeof GAMES !== 'undefined'){
+      ORDER.forEach(k => {
+        if(GAMES[k]){
+          list.push({ id: k, name: GAMES[k].name || k, emoji: GAMES[k].emoji || '🎮', cat: GAMES[k].cat || 'Party' });
+        }
+      });
+    }
+    if(list.length === 0){
+      list.push(
+        { id: 'ttt', name: 'Tic Tac Toe', emoji: '❌', cat: 'Board' },
+        { id: 'c4', name: 'Connect 4', emoji: '🔴', cat: 'Board' },
+        { id: 'chess', name: 'Chess VIP', emoji: '♟️', cat: 'Board' },
+        { id: 'pong2p', name: 'Pong 2P', emoji: '🏓', cat: 'Arcade' },
+        { id: 'memmaster', name: 'Memory Master', emoji: '🧠', cat: 'Brain & Logic' },
+        { id: 'mathduel', name: 'Math Duel', emoji: '➗', cat: 'Brain & Logic' }
+      );
+    }
+    return list;
+  }
+
+  function getGameInfo(gameId){
+    const catalog = getAuthorizedGameList();
+    return catalog.find(g => g.id === gameId) || { id: gameId, name: gameId.toUpperCase(), emoji: '🎮' };
+  }
+
+  // Fisher-Yates Shuffle
+  function shuffleParticipants(arr){
+    const a = arr.slice();
+    for(let i = a.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random() * (i + 1));
+      const temp = a[i]; a[i] = a[j]; a[j] = temp;
+    }
+    return a;
+  }
 
   // Berger Round Robin Pairings Generator
-  function generateRoundRobin(participants, gameId, startDateStr){
+  function generateRoundRobinFixtures(participants, gameId, groupLabel){
     const teams = participants.slice();
-    if(teams.length % 2 !== 0) teams.push({ id: 'bye', name: 'BYE' });
+    if(teams.length % 2 !== 0) teams.push({ id: 'bye', name: 'BYE', isBye: true });
     const n = teams.length;
     const roundsCount = n - 1;
     const matchesPerRound = n / 2;
     const fixtures = [];
     let matchCounter = 1;
-    const baseDate = new Date(startDateStr || Date.now());
 
     const tIndices = teams.map((_, i) => i);
 
     for(let r = 0; r < roundsCount; r++){
-      const roundMatches = [];
       for(let m = 0; m < matchesPerRound; m++){
         const homeIdx = tIndices[m];
         const awayIdx = tIndices[n - 1 - m];
         const tHome = teams[homeIdx];
         const tAway = teams[awayIdx];
 
-        if(tHome.id !== 'bye' && tAway.id !== 'bye'){
-          const matchTime = new Date(baseDate.getTime() + (r * 24 * 3600 * 1000) + (m * 45 * 60 * 1000));
-          const timeStr = matchTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          const dateStr = matchTime.toISOString().split('T')[0];
-
+        if(!tHome.isBye && !tAway.isBye){
           fixtures.push({
-            id: 'm_' + Date.now() + '_' + matchCounter,
+            id: 'm_' + (groupLabel ? groupLabel + '_' : '') + (r + 1) + '_' + matchCounter,
             matchNum: matchCounter++,
             round: r + 1,
-            roundName: 'Round ' + (r + 1),
-            p1: { id: tHome.id, name: tHome.name, color: tHome.color || '#3b82f6' },
-            p2: { id: tAway.id, name: tAway.name, color: tAway.color || '#ef4444' },
-            gameId: gameId || 'ttt',
-            date: dateStr,
-            time: timeStr,
-            status: 'upcoming', // upcoming, ready, live, completed, cancelled, postponed
+            roundName: (groupLabel ? 'Group ' + groupLabel + ' · ' : '') + 'Round ' + (r + 1),
+            group: groupLabel || null,
+            stage: 'group',
+            p1: Object.assign({}, tHome),
+            p2: Object.assign({}, tAway),
+            gameId: gameId,
+            status: 'upcoming',
             score1: null,
             score2: null,
             winnerId: null
           });
         }
       }
-      // Rotate indices, keep tIndices[0] fixed
       const last = tIndices.pop();
       tIndices.splice(1, 0, last);
     }
     return fixtures;
   }
 
+  // Group Stage + Knockout Generator (Groups A & B -> Semi-Finals -> Grand Final)
+  function generateGroupStageAndKnockout(participants, gameId){
+    const groupA = [];
+    const groupB = [];
+    participants.forEach((p, idx) => {
+      if(idx % 2 === 0) groupA.push(p);
+      else groupB.push(p);
+    });
+
+    const fixturesA = generateRoundRobinFixtures(groupA, gameId, 'A');
+    const fixturesB = generateRoundRobinFixtures(groupB, gameId, 'B');
+
+    let mNum = 1;
+    fixturesA.forEach(f => { f.matchNum = mNum++; });
+    fixturesB.forEach(f => { f.matchNum = mNum++; });
+
+    // Semi-Final 1: Group A 1st vs Group B 2nd
+    const sf1 = {
+      id: 'ko_sf1',
+      matchNum: mNum++,
+      round: 10,
+      roundName: 'Semi Final 1 (Group A 1st vs Group B 2nd)',
+      stage: 'sf1',
+      p1: { id: 'tbd_a1', name: 'Group A 1st', color: '#3b82f6', isTbd: true },
+      p2: { id: 'tbd_b2', name: 'Group B 2nd', color: '#ef4444', isTbd: true },
+      gameId: gameId,
+      status: 'upcoming',
+      score1: null,
+      score2: null,
+      winnerId: null
+    };
+
+    // Semi-Final 2: Group B 1st vs Group A 2nd
+    const sf2 = {
+      id: 'ko_sf2',
+      matchNum: mNum++,
+      round: 10,
+      roundName: 'Semi Final 2 (Group B 1st vs Group A 2nd)',
+      stage: 'sf2',
+      p1: { id: 'tbd_b1', name: 'Group B 1st', color: '#10b981', isTbd: true },
+      p2: { id: 'tbd_a2', name: 'Group A 2nd', color: '#f59e0b', isTbd: true },
+      gameId: gameId,
+      status: 'upcoming',
+      score1: null,
+      score2: null,
+      winnerId: null
+    };
+
+    // 3rd Place Match: Loser SF1 vs Loser SF2
+    const tp = {
+      id: 'ko_tp',
+      matchNum: mNum++,
+      round: 11,
+      roundName: '3rd Place Playoff (Runner-up SF1 vs Runner-up SF2)',
+      stage: '3rd',
+      p1: { id: 'tbd_lsf1', name: 'Runner-up SF1', color: '#94a3b8', isTbd: true },
+      p2: { id: 'tbd_lsf2', name: 'Runner-up SF2', color: '#94a3b8', isTbd: true },
+      gameId: gameId,
+      status: 'upcoming',
+      score1: null,
+      score2: null,
+      winnerId: null
+    };
+
+    // Grand Final: Winner SF1 vs Winner SF2
+    const gf = {
+      id: 'ko_gf',
+      matchNum: mNum++,
+      round: 12,
+      roundName: 'Grand Final (Winner SF1 vs Winner SF2) 👑',
+      stage: 'gf',
+      p1: { id: 'tbd_wsf1', name: 'Winner SF1', color: '#f59e0b', isTbd: true },
+      p2: { id: 'tbd_wsf2', name: 'Winner SF2', color: '#f59e0b', isTbd: true },
+      gameId: gameId,
+      status: 'upcoming',
+      score1: null,
+      score2: null,
+      winnerId: null
+    };
+
+    return [...fixturesA, ...fixturesB, sf1, sf2, tp, gf];
+  }
+
   // Single Elimination Knockout Generator
-  function generateKnockout(participants, gameId, startDateStr){
+  function generateKnockoutFixtures(participants, gameId){
     const teams = participants.slice();
-    // Power of 2 rounding: 2, 4, 8, 16
     let bracketSize = 2;
-    while(bracketSize < teams.length && bracketSize < 16) bracketSize *= 2;
-    while(teams.length < bracketSize) teams.push({ id: 'bye', name: 'BYE' });
+    while(bracketSize < teams.length && bracketSize < 32) bracketSize *= 2;
+    while(teams.length < bracketSize) teams.push({ id: 'bye_' + Math.random(), name: 'BYE', isBye: true });
 
     const fixtures = [];
     let matchCounter = 1;
-    const baseDate = new Date(startDateStr || Date.now());
-
-    // Round 1
     const r1Matches = bracketSize / 2;
     const roundName = r1Matches === 4 ? 'Quarter Final' : r1Matches === 2 ? 'Semi Final' : 'Final';
+
     for(let i = 0; i < r1Matches; i++){
       const t1 = teams[i * 2];
       const t2 = teams[i * 2 + 1];
-      const isByeMatch = t1.id === 'bye' || t2.id === 'bye';
-      const winner = isByeMatch ? (t1.id === 'bye' ? t2.id : t1.id) : null;
+      const isByeMatch = t1.isBye || t2.isBye;
+      const winner = isByeMatch ? (t1.isBye ? t2 : t1) : null;
       fixtures.push({
         id: 'ko_r1_' + (i + 1),
         matchNum: matchCounter++,
         round: 1,
         roundName: roundName,
-        p1: { id: t1.id, name: t1.name, color: t1.color || '#3b82f6' },
-        p2: { id: t2.id, name: t2.name, color: t2.color || '#ef4444' },
-        gameId: gameId || 'ttt',
-        date: baseDate.toISOString().split('T')[0],
-        time: '18:00',
+        stage: 'ko_r1',
+        p1: Object.assign({}, t1),
+        p2: Object.assign({}, t2),
+        gameId: gameId,
         status: isByeMatch ? 'completed' : 'upcoming',
         score1: isByeMatch ? 1 : null,
         score2: isByeMatch ? 0 : null,
-        winnerId: winner,
+        winnerId: winner ? winner.id : null,
         nextMatchId: r1Matches > 1 ? ('ko_r2_' + (Math.floor(i / 2) + 1)) : null
       });
     }
 
-    // Future rounds (Semi-finals / Finals)
     let currentMatches = r1Matches / 2;
     let roundNum = 2;
     while(currentMatches >= 1){
@@ -9965,11 +10137,10 @@ document.addEventListener('DOMContentLoaded', () => {
           matchNum: matchCounter++,
           round: roundNum,
           roundName: rName,
-          p1: { id: 'tbd', name: 'Winner ' + (j * 2 + 1), color: '#94a3b8' },
-          p2: { id: 'tbd', name: 'Winner ' + (j * 2 + 2), color: '#94a3b8' },
-          gameId: gameId || 'ttt',
-          date: baseDate.toISOString().split('T')[0],
-          time: '19:30',
+          stage: 'ko_r' + roundNum,
+          p1: { id: 'tbd', name: 'Winner M' + (j * 2 + 1), color: '#94a3b8', isTbd: true },
+          p2: { id: 'tbd', name: 'Winner M' + (j * 2 + 2), color: '#94a3b8', isTbd: true },
+          gameId: gameId,
           status: 'upcoming',
           score1: null,
           score2: null,
@@ -9984,20 +10155,38 @@ document.addEventListener('DOMContentLoaded', () => {
     return fixtures;
   }
 
-  // Strict Tournament Points Calculation (Part 5.7)
-  // WIN = 2 POINTS, DRAW = 1 POINT, LOSS = 0 POINTS
-  function calculateStandings(tournament){
+  // Strict Standings Calculation Engine: WIN = 2, DRAW = 1, LOSS = 0
+  function calculateStandings(participants, fixtures){
     const stats = {};
-    tournament.participants.forEach(p => {
-      stats[p.id] = { id: p.id, name: p.name, color: p.color || '#3b82f6', played: 0, won: 0, draw: 0, lost: 0, pts: 0 };
+    participants.forEach(p => {
+      stats[p.id] = {
+        id: p.id,
+        name: p.name,
+        color: p.color || '#3b82f6',
+        avatar: p.avatar || (p.isBot ? '🤖' : '👤'),
+        isBot: !!p.isBot,
+        played: 0,
+        won: 0,
+        draw: 0,
+        lost: 0,
+        scoreFor: 0,
+        scoreAgainst: 0,
+        diff: 0,
+        pts: 0
+      };
     });
 
-    tournament.fixtures.forEach(m => {
+    fixtures.forEach(m => {
       if(m.status === 'completed' && m.score1 !== null && m.score2 !== null){
         const s1 = stats[m.p1.id];
         const s2 = stats[m.p2.id];
         if(s1 && s2){
           s1.played++; s2.played++;
+          s1.scoreFor += m.score1; s1.scoreAgainst += m.score2;
+          s2.scoreFor += m.score2; s2.scoreAgainst += m.score1;
+          s1.diff = s1.scoreFor - s1.scoreAgainst;
+          s2.diff = s2.scoreFor - s2.scoreAgainst;
+
           if(m.score1 > m.score2){
             s1.won++; s1.pts += 2;
             s2.lost++;
@@ -10012,12 +10201,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    // Leaderboard Sorting (Part 5.7): Points desc, Wins desc, Head-to-Head
     const list = Object.values(stats).sort((a, b) => {
       if(b.pts !== a.pts) return b.pts - a.pts;
       if(b.won !== a.won) return b.won - a.won;
-      // Head to head tie break
-      const h2h = tournament.fixtures.find(m =>
+      // Head-to-head tie-break
+      const h2h = fixtures.find(m =>
         m.status === 'completed' &&
         ((m.p1.id === a.id && m.p2.id === b.id) || (m.p1.id === b.id && m.p2.id === a.id))
       );
@@ -10025,13 +10213,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if(h2h.winnerId === a.id) return -1;
         if(h2h.winnerId === b.id) return 1;
       }
-      return 0;
+      return b.diff - a.diff;
     });
 
-    // Assign ranking with equal rank support
     let curRank = 1;
     list.forEach((item, idx) => {
-      if(idx > 0 && item.pts === list[idx-1].pts && item.won === list[idx-1].won){
+      if(idx > 0 && item.pts === list[idx-1].pts && item.won === list[idx-1].won && item.diff === list[idx-1].diff){
         item.rank = list[idx-1].rank;
       } else {
         item.rank = idx + 1;
@@ -10041,86 +10228,185 @@ document.addEventListener('DOMContentLoaded', () => {
     return list;
   }
 
-  // Default Seed Tournaments if empty
-  if(T_STATE.list.length === 0){
-    const defaultParticipants = [
-      { id: 'tm_csk', name: 'CSK Chennai', color: '#facc15' },
-      { id: 'tm_mi', name: 'MI Mumbai', color: '#3b82f6' },
-      { id: 'tm_rcb', name: 'RCB Bengaluru', color: '#ef4444' },
-      { id: 'tm_kkr', name: 'KKR Kolkata', color: '#a855f7' }
-    ];
-    const defaultFixtures = generateRoundRobin(defaultParticipants, 'ttt', new Date().toISOString().split('T')[0]);
-    // Pre-record match 1 as a live demonstration
-    if(defaultFixtures.length > 0){
-      defaultFixtures[0].status = 'completed';
-      defaultFixtures[0].score1 = 3;
-      defaultFixtures[0].score2 = 1;
-      defaultFixtures[0].winnerId = 'tm_csk';
+  // Automatic Progression Engine
+  function checkAndAdvanceTournament(trn){
+    if(!trn || !trn.fixtures) return;
+
+    if(trn.format === 'group_knockout'){
+      const grpAFixtures = trn.fixtures.filter(m => m.group === 'A');
+      const grpBFixtures = trn.fixtures.filter(m => m.group === 'B');
+      const grpAParticipants = trn.participants.filter((_, idx) => idx % 2 === 0);
+      const grpBParticipants = trn.participants.filter((_, idx) => idx % 2 !== 0);
+
+      const stdA = calculateStandings(grpAParticipants, grpAFixtures);
+      const stdB = calculateStandings(grpBParticipants, grpBFixtures);
+
+      const sf1 = trn.fixtures.find(m => m.stage === 'sf1');
+      const sf2 = trn.fixtures.find(m => m.stage === 'sf2');
+      const tp = trn.fixtures.find(m => m.stage === '3rd');
+      const gf = trn.fixtures.find(m => m.stage === 'gf');
+
+      const grpADone = grpAFixtures.every(m => m.status === 'completed');
+      const grpBDone = grpBFixtures.every(m => m.status === 'completed');
+
+      if(grpADone && stdA.length >= 2){
+        if(sf1 && sf1.p1.isTbd) sf1.p1 = Object.assign({}, stdA[0], { isTbd: false });
+        if(sf2 && sf2.p2.isTbd) sf2.p2 = Object.assign({}, stdA[1], { isTbd: false });
+      }
+      if(grpBDone && stdB.length >= 2){
+        if(sf2 && sf2.p1.isTbd) sf2.p1 = Object.assign({}, stdB[0], { isTbd: false });
+        if(sf1 && sf1.p2.isTbd) sf1.p2 = Object.assign({}, stdB[1], { isTbd: false });
+      }
+
+      // Check Semi-Final 1
+      if(sf1 && sf1.status === 'completed'){
+        const w1 = sf1.winnerId === sf1.p1.id ? sf1.p1 : sf1.p2;
+        const l1 = sf1.winnerId === sf1.p1.id ? sf1.p2 : sf1.p1;
+        if(gf && gf.p1.isTbd) gf.p1 = Object.assign({}, w1, { isTbd: false });
+        if(tp && tp.p1.isTbd) tp.p1 = Object.assign({}, l1, { isTbd: false });
+      }
+
+      // Check Semi-Final 2
+      if(sf2 && sf2.status === 'completed'){
+        const w2 = sf2.winnerId === sf2.p1.id ? sf2.p1 : sf2.p2;
+        const l2 = sf2.winnerId === sf2.p1.id ? sf2.p2 : sf2.p1;
+        if(gf && gf.p2.isTbd) gf.p2 = Object.assign({}, w2, { isTbd: false });
+        if(tp && tp.p2.isTbd) tp.p2 = Object.assign({}, l2, { isTbd: false });
+      }
+
+      // Check Grand Final
+      if(gf && gf.status === 'completed'){
+        const champion = gf.winnerId === gf.p1.id ? gf.p1 : gf.p2;
+        const second = gf.winnerId === gf.p1.id ? gf.p2 : gf.p1;
+        let third = null;
+        if(tp && tp.status === 'completed'){
+          third = tp.winnerId === tp.p1.id ? tp.p1 : tp.p2;
+        }
+        trn.champion = champion;
+        trn.podium = { first: champion, second: second, third: third };
+        trn.status = 'completed';
+      }
+    } else if(trn.format === 'single_elim'){
+      trn.fixtures.forEach(m => {
+        if(m.status === 'completed' && m.nextMatchId){
+          const nextM = trn.fixtures.find(x => x.id === m.nextMatchId);
+          if(nextM){
+            const winner = m.winnerId === m.p1.id ? m.p1 : m.p2;
+            if(nextM.p1.isTbd) nextM.p1 = Object.assign({}, winner, { isTbd: false });
+            else if(nextM.p2.isTbd && nextM.p1.id !== winner.id) nextM.p2 = Object.assign({}, winner, { isTbd: false });
+          }
+        }
+      });
+      const finalMatch = trn.fixtures[trn.fixtures.length - 1];
+      if(finalMatch && finalMatch.status === 'completed'){
+        const champ = finalMatch.winnerId === finalMatch.p1.id ? finalMatch.p1 : finalMatch.p2;
+        const runnerUp = finalMatch.winnerId === finalMatch.p1.id ? finalMatch.p2 : finalMatch.p1;
+        trn.champion = champ;
+        trn.podium = { first: champ, second: runnerUp, third: null };
+        trn.status = 'completed';
+      }
+    } else if(trn.format === 'round_robin'){
+      const allDone = trn.fixtures.every(m => m.status === 'completed');
+      if(allDone){
+        const std = calculateStandings(trn.participants, trn.fixtures);
+        if(std.length > 0){
+          trn.champion = std[0];
+          trn.podium = { first: std[0], second: std[1] || null, third: std[2] || null };
+          trn.status = 'completed';
+        }
+      }
     }
-    const starterTrn = {
-      id: 'trn_friends_premier',
-      name: 'Friends Premier League 2026',
-      desc: 'Annual championship tournament with strict 2-1-0 points table',
-      banner: '🏆',
-      gameId: 'ttt',
-      type: 'team',
-      format: 'round_robin',
-      status: 'live',
-      participants: defaultParticipants,
-      fixtures: defaultFixtures,
-      rules: 'Strict Points Rule: WIN = 2, DRAW = 1 each, LOSS = 0. Highest points champion.',
-      champion: null
-    };
-    T_STATE.list.push(starterTrn);
-    T_STATE.activeId = starterTrn.id;
-    saveState();
   }
 
-  // ==================== TOURNAMENT UI RENDER ENGINE ====================
+  // Realistic AI Bot Simulation Engine
+  function simulateBotMatch(trn, match){
+    if(!isHostAdmin()){ toast('Only Host can run bot simulations'); return; }
+    const p1 = match.p1;
+    const p2 = match.p2;
+
+    const calcPoints = (p) => {
+      if(p.isBot){
+        if(p.botDiff === 'hard') return Math.floor(Math.random() * 20) + 80; // 80-99
+        if(p.botDiff === 'medium') return Math.floor(Math.random() * 25) + 55; // 55-79
+        return Math.floor(Math.random() * 25) + 30; // 30-54
+      }
+      return Math.floor(Math.random() * 35) + 50; // human range
+    };
+
+    let s1 = calcPoints(p1);
+    let s2 = calcPoints(p2);
+    if(s1 === s2){
+      if(match.stage !== 'group') s1 += 1; // prevent draws in knockout
+    }
+
+    match.score1 = s1;
+    match.score2 = s2;
+    match.status = 'completed';
+    match.winnerId = s1 > s2 ? p1.id : (s2 > s1 ? p2.id : 'draw');
+
+    checkAndAdvanceTournament(trn);
+    saveState();
+    renderTournamentHub();
+    toast('🤖 Match #' + match.matchNum + ' Simulated: ' + p1.name + ' (' + s1 + ') vs ' + p2.name + ' (' + s2 + ')');
+  }
+
+  // ==================== MAIN RENDER ENGINE ====================
   function renderTournamentHub(){
     const box = document.getElementById('tbox');
     if(!box) return;
     box.innerHTML = '';
 
     const trn = getActiveTrn();
-    const adminMode = isAdmin();
+    const adminMode = isHostAdmin();
 
-    // 1. Header Card
+    // 1. Top Header Card
     const header = document.createElement('div');
     header.className = 'tournament-hub-card glass';
-    header.style.cssText = 'padding:16px 20px;border-radius:20px;background:linear-gradient(135deg,rgba(139,92,246,.18),rgba(59,130,246,.12));border:1px solid rgba(139,92,246,.35);margin-bottom:16px;box-shadow:0 8px 32px rgba(0,0,0,.3)';
-    
+    header.style.cssText = 'padding:16px 20px;border-radius:20px;background:linear-gradient(135deg,rgba(139,92,246,.2),rgba(59,130,246,.15));border:1px solid rgba(139,92,246,.4);margin-bottom:16px;box-shadow:0 8px 32px rgba(0,0,0,.3)';
+
+    const gInfo = trn ? getGameInfo(trn.gameId) : null;
+    const formatName = trn ? (trn.format === 'group_knockout' ? 'Group Stage + Knockout' : trn.format === 'single_elim' ? 'Single Elimination' : 'Round Robin') : '';
+
     header.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">' +
       '<div style="display:flex;align-items:center;gap:14px">' +
       '<span style="font-size:36px">' + (trn ? trn.banner : '🏆') + '</span>' +
       '<div>' +
-      '<div style="display:flex;align-items:center;gap:8px">' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
       '<h2 style="font-size:20px;font-weight:800;margin:0">' + (trn ? trn.name : 'Tournament Management') + '</h2>' +
-      (trn ? '<span class="pill" style="font-size:11px;background:' + (trn.status==='live'?'rgba(34,197,94,.2)':'rgba(255,255,255,.1)') + ';color:' + (trn.status==='live'?'#34d399':'#fff') + '">' + trn.status.toUpperCase() + '</span>' : '') +
+      (trn ? '<span class="pill" style="font-size:11px;background:' + (trn.status==='live'?'rgba(34,197,94,.2)':trn.status==='completed'?'rgba(245,158,11,.2)':'rgba(255,255,255,.1)') + ';color:' + (trn.status==='live'?'#34d399':trn.status==='completed'?'#f59e0b':'#fff') + '">' + trn.status.toUpperCase() + '</span>' : '') +
+      (gInfo ? '<span class="pill" style="font-size:11px;background:rgba(99,102,241,.25);color:#a5b4fc;border:1px solid rgba(99,102,241,.4)">🔒 ' + gInfo.emoji + ' ' + gInfo.name + ' (Locked)</span>' : '') +
       '</div>' +
-      '<p style="font-size:12.5px;color:var(--muted);margin:3px 0 0">' + (trn ? trn.desc : 'Create and manage individual and team tournaments') + '</p>' +
+      '<p style="font-size:12.5px;color:var(--muted);margin:3px 0 0">' + (trn ? (trn.desc + ' · ' + formatName + ' · ' + (trn.matchFormat || '1v1')) : 'Host-controlled automated tournament system with genuine progression') + '</p>' +
       '</div>' +
       '</div>' +
       '<div style="display:flex;align-items:center;gap:8px">' +
-      '<span class="pill" style="font-size:11.5px;padding:5px 12px;background:' + (adminMode?'rgba(245,158,11,.2)':'rgba(255,255,255,.08)') + ';color:' + (adminMode?'#f59e0b':'#94a3b8') + ';border:1px solid ' + (adminMode?'rgba(245,158,11,.4)':'rgba(255,255,255,.1)') + '">' +
-      (adminMode ? '👑 Host / Admin Mode' : '👤 Player View Mode') +
+      '<span class="pill" style="font-size:11.5px;padding:6px 14px;background:' + (adminMode?'rgba(245,158,11,.22)':'rgba(255,255,255,.08)') + ';color:' + (adminMode?'#f59e0b':'#94a3b8') + ';border:1px solid ' + (adminMode?'rgba(245,158,11,.45)':'rgba(255,255,255,.12)') + '">' +
+      (adminMode ? '👑 Host / Tournament Director Mode' : '👤 Participant / Spectator View Mode') +
       '</span>' +
       '</div>' +
       '</div>';
     box.appendChild(header);
 
-    // 2. Sub-Navigation Tabs
+    // If zero tournaments exist, display Empty State
+    if(!trn || T_STATE.list.length === 0){
+      renderEmptyState(box, adminMode);
+      return;
+    }
+
+    // 2. Navigation Sub-Tabs
     const subNav = document.createElement('div');
     subNav.className = 'tournament-sub-nav';
     subNav.style.cssText = 'display:flex;gap:8px;margin-bottom:18px;overflow-x:auto;padding-bottom:4px';
 
     const NAV_ITEMS = [
-      { id: 'fixtures', label: '📅 Fixtures & Live', icon: '📅' },
-      { id: 'points', label: '📊 Points Table', icon: '📊' },
-      { id: 'bracket', label: '🌳 Knockout Brackets', icon: '🌳' },
+      { id: 'overview', label: '📊 Dashboard', icon: '📊' },
+      { id: 'fixtures', label: '📅 Fixtures (' + (trn.fixtures ? trn.fixtures.length : 0) + ')', icon: '📅' },
+      { id: 'points', label: '📈 Standings & Groups', icon: '📈' },
+      { id: 'bracket', label: '🌳 Knockout Bracket', icon: '🌳' },
       { id: 'champion', label: '👑 Champion & Podium', icon: '👑' },
+      { id: 'participants', label: '👥 Participants (' + (trn.participants ? trn.participants.length : 0) + ')', icon: '👥' },
       { id: 'list', label: '🏆 All Tournaments', icon: '🏆' },
-      ...(adminMode ? [{ id: 'create', label: '➕ Create Tournament', icon: '➕' }] : [])
+      ...(adminMode ? [{ id: 'create', label: '➕ New Tournament', icon: '➕' }] : [])
     ];
 
     NAV_ITEMS.forEach(item => {
@@ -10141,110 +10427,905 @@ document.addEventListener('DOMContentLoaded', () => {
     viewContainer.className = 'tournament-view-container';
     box.appendChild(viewContainer);
 
-    // VIEW: FIXTURES & SCHEDULE
-    if(T_STATE.curView === 'fixtures'){
-      renderFixturesView(viewContainer, trn, adminMode);
-    }
-    // VIEW: POINTS TABLE
-    else if(T_STATE.curView === 'points'){
-      renderPointsTableView(viewContainer, trn);
-    }
-    // VIEW: KNOCKOUT BRACKET
-    else if(T_STATE.curView === 'bracket'){
-      renderBracketView(viewContainer, trn);
-    }
-    // VIEW: CHAMPION & PODIUM
-    else if(T_STATE.curView === 'champion'){
-      renderChampionView(viewContainer, trn);
-    }
-    // VIEW: ALL TOURNAMENTS
-    else if(T_STATE.curView === 'list'){
-      renderTournamentsListView(viewContainer, adminMode);
-    }
-    // VIEW: CREATE TOURNAMENT (Admin only)
-    else if(T_STATE.curView === 'create'){
-      renderCreateTournamentView(viewContainer);
+    switch(T_STATE.curView){
+      case 'overview':
+        renderOverviewView(viewContainer, trn, adminMode);
+        break;
+      case 'fixtures':
+        renderFixturesView(viewContainer, trn, adminMode);
+        break;
+      case 'points':
+        renderPointsTableView(viewContainer, trn);
+        break;
+      case 'bracket':
+        renderBracketView(viewContainer, trn);
+        break;
+      case 'champion':
+        renderChampionView(viewContainer, trn);
+        break;
+      case 'participants':
+        renderParticipantsView(viewContainer, trn, adminMode);
+        break;
+      case 'list':
+        renderTournamentsListView(viewContainer, adminMode);
+        break;
+      case 'create':
+        if(adminMode) renderCreateTournamentView(viewContainer);
+        else renderOverviewView(viewContainer, trn, false);
+        break;
+      default:
+        renderOverviewView(viewContainer, trn, adminMode);
     }
   }
 
-  // --- VIEW: FIXTURES ---
+  // --- EMPTY STATE VIEW ---
+  function renderEmptyState(container, adminMode){
+    const card = document.createElement('div');
+    card.className = 'glass';
+    card.style.cssText = 'text-align:center;padding:50px 24px;border-radius:24px;border:1px solid rgba(255,255,255,.15);max-width:560px;margin:40px auto';
+
+    card.innerHTML = '<div style="font-size:56px;margin-bottom:12px">🏆</div>' +
+      '<h2 style="font-size:22px;font-weight:900;margin:0 0 8px">No Tournaments Active</h2>' +
+      '<p style="color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 24px">' +
+      (adminMode ?
+        'As the Host, you can create a customized tournament with friends, teams, or AI bots. Choose your game, format, and let the automatic scheduler handle the rest!' :
+        'No tournament is running right now. When the Host creates and starts a tournament, you will see the fixtures, matches, and standings right here!') +
+      '</p>' +
+      (adminMode ?
+        '<button id="emptyCreateBtn" class="primary" style="padding:12px 28px;border-radius:12px;font-size:15px;font-weight:800;display:inline-flex;align-items:center;gap:8px">👑 Create Tournament</button>' :
+        '<div style="font-size:13px;color:var(--soft);padding:8px 16px;background:rgba(255,255,255,.05);border-radius:10px;display:inline-block">⏳ Waiting for Host...</div>');
+
+    container.appendChild(card);
+
+    if(adminMode){
+      const btn = card.querySelector('#emptyCreateBtn');
+      if(btn) btn.onclick = () => {
+        T_STATE.curView = 'create';
+        renderTournamentHub();
+      };
+    }
+  }
+
+  // --- VIEW: OVERVIEW / DASHBOARD ---
+  function renderOverviewView(container, trn, adminMode){
+    const completedMatches = trn.fixtures.filter(m => m.status === 'completed').length;
+    const totalMatches = trn.fixtures.length;
+    const progressPct = totalMatches > 0 ? Math.round((completedMatches / totalMatches) * 100) : 0;
+    const gInfo = getGameInfo(trn.gameId);
+
+    container.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px">' +
+      // Stat 1: Participants
+      '<div class="glass" style="padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);text-align:center">' +
+      '<div style="font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:700">Participants</div>' +
+      '<div style="font-size:26px;font-weight:900;margin-top:4px;color:#60a5fa">' + trn.participants.length + '</div>' +
+      '<div style="font-size:11.5px;color:var(--soft)">' + (trn.type === 'team' ? 'Teams' : 'Players') + ' (' + (trn.matchFormat || '1v1') + ')</div>' +
+      '</div>' +
+      // Stat 2: Matches
+      '<div class="glass" style="padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);text-align:center">' +
+      '<div style="font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:700">Matches</div>' +
+      '<div style="font-size:26px;font-weight:900;margin-top:4px;color:#34d399">' + completedMatches + ' / ' + totalMatches + '</div>' +
+      '<div style="font-size:11.5px;color:var(--soft)">' + progressPct + '% Complete</div>' +
+      '</div>' +
+      // Stat 3: Locked Game
+      '<div class="glass" style="padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);text-align:center">' +
+      '<div style="font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:700">Selected Game</div>' +
+      '<div style="font-size:20px;font-weight:900;margin-top:6px;color:#facc15">' + gInfo.emoji + ' ' + gInfo.name + '</div>' +
+      '<div style="font-size:11px;color:var(--muted)">All fixtures locked to this game</div>' +
+      '</div>' +
+      // Stat 4: Official Status
+      '<div class="glass" style="padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);text-align:center">' +
+      '<div style="font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:700">Tournament Status</div>' +
+      '<div style="font-size:22px;font-weight:900;margin-top:6px;color:' + (trn.status==='completed'?'#f59e0b':trn.status==='live'?'#34d399':'#94a3b8') + '">' + trn.status.toUpperCase() + '</div>' +
+      '<div style="font-size:11.5px;color:var(--soft)">' + (trn.champion ? ('👑 ' + trn.champion.name) : 'In Progress') + '</div>' +
+      '</div>' +
+      '</div>' +
+
+      // Host Control Toolbar
+      (adminMode ?
+        '<div class="glass" style="padding:16px 20px;border-radius:16px;border:1px solid rgba(245,158,11,.35);margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+        '<div style="display:flex;align-items:center;gap:8px">' +
+        '<span style="font-size:18px">👑</span>' +
+        '<span style="font-weight:800;font-size:14px">Host Controls</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        (trn.status === 'live' ?
+          '<button id="ctrlPauseBtn" class="gbtn" style="padding:6px 12px;border-radius:8px;font-size:12px">⏸️ Pause</button>' :
+          (trn.status === 'paused' ? '<button id="ctrlResumeBtn" class="primary" style="padding:6px 12px;border-radius:8px;font-size:12px">▶️ Resume</button>' : '')) +
+        '<button id="ctrlShuffleBtn" class="gbtn" style="padding:6px 12px;border-radius:8px;font-size:12px">🎲 Reshuffle Fixtures</button>' +
+        '<button id="ctrlResetBtn" class="gbtn" style="padding:6px 12px;border-radius:8px;font-size:12px">🔄 Reset Scores</button>' +
+        '<button id="ctrlExportBtn" class="gbtn" style="padding:6px 12px;border-radius:8px;font-size:12px">📤 Export JSON</button>' +
+        '<button id="ctrlDelBtn" class="gbtn" style="padding:6px 12px;border-radius:8px;font-size:12px;color:#ef4444">❌ Delete Tournament</button>' +
+        '</div>' +
+        '</div>' : '') +
+
+      // Quick Preview Sections
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">' +
+      // Next Upcoming Match
+      '<div class="glass" style="padding:18px;border-radius:18px;border:1px solid rgba(255,255,255,.1)">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">' +
+      '<h4 style="margin:0;font-size:15px;font-weight:800">⚡ Next Scheduled Match</h4>' +
+      '<button id="gotoFixturesBtn" class="gbtn" style="padding:4px 10px;border-radius:6px;font-size:11.5px">View All Fixtures →</button>' +
+      '</div>' +
+      '<div id="nextMatchBox"></div>' +
+      '</div>' +
+
+      // Top 3 Leaderboard Standings
+      '<div class="glass" style="padding:18px;border-radius:18px;border:1px solid rgba(255,255,255,.1)">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">' +
+      '<h4 style="margin:0;font-size:15px;font-weight:800">🏆 Top Leaders</h4>' +
+      '<button id="gotoPointsBtn" class="gbtn" style="padding:4px 10px;border-radius:6px;font-size:11.5px">Full Standings →</button>' +
+      '</div>' +
+      '<div id="quickLeadersBox"></div>' +
+      '</div>' +
+      '</div>';
+
+    // Hook buttons
+    container.querySelector('#gotoFixturesBtn').onclick = () => { T_STATE.curView = 'fixtures'; renderTournamentHub(); };
+    container.querySelector('#gotoPointsBtn').onclick = () => { T_STATE.curView = 'points'; renderTournamentHub(); };
+
+    if(adminMode){
+      const pBtn = container.querySelector('#ctrlPauseBtn');
+      if(pBtn) pBtn.onclick = () => { trn.status = 'paused'; saveState(); renderTournamentHub(); toast('⏸️ Tournament paused'); };
+      const rBtn = container.querySelector('#ctrlResumeBtn');
+      if(rBtn) rBtn.onclick = () => { trn.status = 'live'; saveState(); renderTournamentHub(); toast('▶️ Tournament resumed'); };
+      const shBtn = container.querySelector('#ctrlShuffleBtn');
+      if(shBtn) shBtn.onclick = () => {
+        if(confirm('Reshuffle all participants and regenerate fixtures?')){
+          trn.participants = shuffleParticipants(trn.participants);
+          if(trn.format === 'group_knockout') trn.fixtures = generateGroupStageAndKnockout(trn.participants, trn.gameId);
+          else if(trn.format === 'single_elim') trn.fixtures = generateKnockoutFixtures(trn.participants, trn.gameId);
+          else trn.fixtures = generateRoundRobinFixtures(trn.participants, trn.gameId);
+          saveState();
+          renderTournamentHub();
+          toast('🎲 Participants reshuffled & fixtures regenerated!');
+        }
+      };
+      const resBtn = container.querySelector('#ctrlResetBtn');
+      if(resBtn) resBtn.onclick = () => {
+        if(confirm('Reset all match scores and restore tournament to initial state?')){
+          trn.fixtures.forEach(m => {
+            if(!m.isByeMatch){
+              m.status = 'upcoming'; m.score1 = null; m.score2 = null; m.winnerId = null;
+              if(m.id.startsWith('ko_sf') || m.id.startsWith('ko_gf') || m.id.startsWith('ko_tp')){
+                m.p1.isTbd = true; m.p2.isTbd = true;
+              }
+            }
+          });
+          trn.status = 'live';
+          trn.champion = null;
+          trn.podium = null;
+          saveState();
+          renderTournamentHub();
+          toast('🔄 Tournament reset completed');
+        }
+      };
+      const expBtn = container.querySelector('#ctrlExportBtn');
+      if(expBtn) expBtn.onclick = () => {
+        const jsonStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(trn, null, 2));
+        const dlAnchor = document.createElement('a');
+        dlAnchor.setAttribute('href', jsonStr);
+        dlAnchor.setAttribute('download', trn.name.replace(/\s+/g, '_') + '_tournament.json');
+        dlAnchor.click();
+        toast('📤 Tournament exported');
+      };
+      const dBtn = container.querySelector('#ctrlDelBtn');
+      if(dBtn) dBtn.onclick = () => {
+        if(confirm('Are you sure you want to delete tournament: ' + trn.name + '?')){
+          T_STATE.list = T_STATE.list.filter(x => x.id !== trn.id);
+          T_STATE.activeId = T_STATE.list[0] ? T_STATE.list[0].id : null;
+          saveState();
+          renderTournamentHub();
+          toast('Tournament deleted');
+        }
+      };
+    }
+
+    // Render Next Match
+    const nextMatch = trn.fixtures.find(m => m.status === 'upcoming' && !m.p1.isTbd && !m.p2.isTbd) || trn.fixtures.find(m => m.status === 'live');
+    const nextBox = container.querySelector('#nextMatchBox');
+    if(nextMatch){
+      nextBox.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:12px;background:rgba(255,255,255,.06)">' +
+        '<div style="display:flex;align-items:center;gap:8px"><b>' + nextMatch.p1.name + '</b></div>' +
+        '<div style="font-weight:900;font-size:16px;color:var(--gold)">VS</div>' +
+        '<div style="display:flex;align-items:center;gap:8px"><b>' + nextMatch.p2.name + '</b></div>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;color:var(--muted)">' +
+        '<span>Match #' + nextMatch.matchNum + ' · ' + nextMatch.roundName + '</span>' +
+        '<span style="color:#34d399">● ' + nextMatch.status.toUpperCase() + '</span>' +
+        '</div>';
+    } else {
+      nextBox.innerHTML = '<p style="color:var(--muted);font-size:13px;text-align:center;margin:16px 0">All scheduled matches completed or awaiting qualification.</p>';
+    }
+
+    // Render Quick Leaders
+    const quickBox = container.querySelector('#quickLeadersBox');
+    const leaders = calculateStandings(trn.participants, trn.fixtures).slice(0, 3);
+    if(leaders.length > 0){
+      quickBox.innerHTML = leaders.map((l, i) =>
+        '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px">' +
+        '<div style="display:flex;align-items:center;gap:8px">' +
+        '<span>' + (i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉') + '</span>' +
+        '<b>' + l.name + '</b>' +
+        '</div>' +
+        '<div style="font-weight:800;color:var(--gold)">' + l.pts + ' pts (' + l.won + 'W)</div>' +
+        '</div>'
+      ).join('');
+    } else {
+      quickBox.innerHTML = '<p style="color:var(--muted);font-size:13px;text-align:center;margin:16px 0">No participants registered.</p>';
+    }
+  }
+
+  // --- VIEW: FIXTURES & MATCHES ---
   function renderFixturesView(container, trn, adminMode){
     if(!trn || !trn.fixtures || trn.fixtures.length === 0){
-      container.innerHTML = '<div class="glass" style="text-align:center;padding:40px;border-radius:18px"><div style="font-size:42px">📅</div><h3>No Fixtures Scheduled</h3><p style="color:var(--muted)">Generate automatic schedule or create fixtures in tournament settings.</p></div>';
+      container.innerHTML = '<div class="glass" style="text-align:center;padding:40px;border-radius:18px"><div style="font-size:42px">📅</div><h3>No Fixtures Scheduled</h3><p style="color:var(--muted)">Generate automatic fixtures in tournament setup.</p></div>';
       return;
     }
 
     container.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px">' +
-      '<h3 style="font-size:16px;font-weight:800;margin:0">Match Schedule &amp; Results (' + trn.fixtures.length + ' Matches)</h3>' +
-      (adminMode ? '<button id="addManualMatchBtn" class="gbtn" style="padding:6px 14px;border-radius:10px;font-size:12.5px">+ Add Single Match</button>' : '') +
+      '<div style="display:flex;align-items:center;gap:10px">' +
+      '<h3 style="font-size:16px;font-weight:800;margin:0">Official Fixture Schedule (' + trn.fixtures.length + ' Matches)</h3>' +
+      '<span class="pill" style="font-size:11px;background:rgba(99,102,241,.2);color:#a5b4fc">🔒 ' + trn.gameId.toUpperCase() + '</span>' +
       '</div>' +
-      '<div id="fixturesList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px"></div>';
+      (adminMode ? '<button id="addSingleMatchBtn" class="gbtn" style="padding:6px 14px;border-radius:10px;font-size:12.5px">+ Add Manual Match</button>' : '') +
+      '</div>' +
+      '<div id="fixturesGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px"></div>';
 
-    const list = container.querySelector('#fixturesList');
+    const grid = container.querySelector('#fixturesGrid');
+
     trn.fixtures.forEach(m => {
       const card = document.createElement('div');
       card.className = 'glass';
-      card.style.cssText = 'padding:14px 16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:10px';
+      card.style.cssText = 'padding:14px 16px;border-radius:16px;border:1px solid ' + (m.status === 'live' ? 'rgba(245,158,11,.4)' : 'rgba(255,255,255,.1)') + ';display:flex;flex-direction:column;gap:10px';
 
       const isLive = m.status === 'live';
       const isDone = m.status === 'completed';
-      const statusColor = isLive ? '#f59e0b' : isDone ? '#34d399' : '#94a3b8';
+      const hasBots = (m.p1 && m.p1.isBot) || (m.p2 && m.p2.isBot);
+      const userCanPlay = canUserPlayMatch(m, trn);
+      const isTbd = m.p1.isTbd || m.p2.isTbd;
+
+      const p1Won = isDone && m.winnerId === m.p1.id;
+      const p2Won = isDone && m.winnerId === m.p2.id;
+      const isDraw = isDone && m.winnerId === 'draw';
 
       card.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--muted)">' +
         '<span>Match #' + m.matchNum + ' · <b>' + m.roundName + '</b></span>' +
-        '<span style="color:' + statusColor + ';font-weight:700">● ' + m.status.toUpperCase() + '</span>' +
+        '<span style="color:' + (isLive ? '#f59e0b' : isDone ? '#34d399' : '#94a3b8') + ';font-weight:700">● ' + m.status.toUpperCase() + '</span>' +
         '</div>' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0">' +
-        '<div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px">' +
-        '<span style="width:12px;height:12px;border-radius:50%;background:' + m.p1.color + '"></span>' +
-        '<span style="' + (m.winnerId === m.p1.id ? 'color:var(--gold);font-weight:800' : '') + '">' + m.p1.name + '</span>' +
+
+        '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0">' +
+        // P1
+        '<div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;flex:1">' +
+        '<span style="font-size:16px">' + (m.p1.avatar || (m.p1.isBot ? '🤖' : '👤')) + '</span>' +
+        '<span style="' + (p1Won ? 'color:var(--gold);font-weight:800' : (m.p1.isTbd ? 'color:var(--muted)' : '')) + '">' + m.p1.name + '</span>' +
         '</div>' +
-        '<div style="font-size:18px;font-weight:900;padding:4px 12px;border-radius:8px;background:rgba(255,255,255,.08)">' +
+        // Score box
+        '<div style="font-size:18px;font-weight:900;padding:4px 14px;border-radius:8px;background:rgba(255,255,255,.08);margin:0 8px;min-width:60px;text-align:center">' +
         (isDone ? (m.score1 + ' - ' + m.score2) : (isLive ? 'LIVE' : 'VS')) +
         '</div>' +
-        '<div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px">' +
-        '<span style="' + (m.winnerId === m.p2.id ? 'color:var(--gold);font-weight:800' : '') + '">' + m.p2.name + '</span>' +
-        '<span style="width:12px;height:12px;border-radius:50%;background:' + m.p2.color + '"></span>' +
+        // P2
+        '<div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;flex:1;justify-content:flex-end">' +
+        '<span style="' + (p2Won ? 'color:var(--gold);font-weight:800' : (m.p2.isTbd ? 'color:var(--muted)' : '')) + '">' + m.p2.name + '</span>' +
+        '<span style="font-size:16px">' + (m.p2.avatar || (m.p2.isBot ? '🤖' : '👤')) + '</span>' +
         '</div>' +
         '</div>' +
+
         '<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);border-top:1px solid rgba(255,255,255,.07);padding-top:8px">' +
-        '<span>🎮 ' + (m.gameId ? m.gameId.toUpperCase() : 'Match') + ' · ' + m.date + ' ' + m.time + '</span>' +
+        '<span>🎮 ' + trn.gameId.toUpperCase() + ' (Locked)</span>' +
+        (isDone ? '<span style="color:' + (isDraw ? '#f59e0b' : 'var(--gold)') + ';font-weight:700">' + (isDraw ? '🤝 Draw (1 pt each)' : '🏆 ' + (p1Won ? m.p1.name : m.p2.name) + ' (2 pts)') + '</span>' : '') +
         '</div>' +
-        (adminMode ? '<div class="match-admin-actions" style="display:flex;gap:8px;margin-top:4px">' +
-          (!isDone ? '<button class="primary launch-match-btn" style="flex:1;padding:6px 12px;font-size:12px;border-radius:8px">▶ Play Match</button>' : '') +
-          '<button class="gbtn edit-score-btn" style="padding:6px 12px;font-size:12px;border-radius:8px">' + (isDone ? '✏️ Update Score' : 'Record Score') + '</button>' +
-          '</div>' : '');
 
-      if(adminMode){
-        const launchBtn = card.querySelector('.launch-match-btn');
-        if(launchBtn){
-          launchBtn.onclick = () => {
-            window.ACTIVE_TOURNAMENT_MATCH = m;
-            m.status = 'live';
-            saveState();
-            if(typeof showTab === 'function') showTab('G');
-            if(typeof openGameDialog === 'function') openGameDialog(m.gameId || 'ttt');
-            toast('🏆 Launched Match #' + m.matchNum + ' in Game Hub!');
-          };
-        }
+        // Action Buttons
+        '<div class="match-actions" style="display:flex;gap:8px;margin-top:4px">' +
+        (!isDone && !isTbd ?
+          (userCanPlay ?
+            '<button class="primary play-match-btn" style="flex:1;padding:7px 12px;font-size:12.5px;border-radius:8px">▶ Play Match</button>' :
+            '<button class="gbtn" disabled style="flex:1;padding:7px 12px;font-size:12px;border-radius:8px;opacity:.55;cursor:not-allowed">👤 Assigned Player Only</button>') :
+          '') +
+        (!isDone && !isTbd && adminMode && hasBots ?
+          '<button class="gbtn sim-bot-btn" style="padding:7px 10px;font-size:12px;border-radius:8px;background:rgba(99,102,241,.2);color:#a5b4fc" title="Simulate genuine bot match">⚡ Bot Sim</button>' :
+          '') +
+        (adminMode ?
+          '<button class="gbtn score-override-btn" style="padding:7px 10px;font-size:12px;border-radius:8px">' + (isDone ? '✏️ Edit Score' : 'Record Score') + '</button>' :
+          '') +
+        '</div>';
 
-        const scoreBtn = card.querySelector('.edit-score-btn');
-        if(scoreBtn){
-          scoreBtn.onclick = () => openScoreModal(trn, m);
-        }
+      // Play Match handler
+      const playBtn = card.querySelector('.play-match-btn');
+      if(playBtn){
+        playBtn.onclick = () => {
+          window.ACTIVE_TOURNAMENT_MATCH = m;
+          m.status = 'live';
+          saveState();
+          // WebRTC broadcast match start
+          if(isHostAdmin() && typeof conns !== 'undefined' && conns.size > 0 && typeof rawSend !== 'undefined'){
+            conns.forEach(c => {
+              if(c.open) rawSend(c, stamp({ t: 'tourn_match_start', matchNum: m.matchNum, matchId: m.id, gameId: trn.gameId }));
+            });
+          }
+          if(typeof showTab === 'function') showTab('G');
+          if(typeof openGameDialog === 'function') openGameDialog(trn.gameId);
+          toast('🏆 Tournament Match #' + m.matchNum + ' launched with locked game: ' + trn.gameId.toUpperCase());
+        };
       }
 
-      list.appendChild(card);
+      // Bot Simulation handler
+      const simBtn = card.querySelector('.sim-bot-btn');
+      if(simBtn){
+        simBtn.onclick = () => simulateBotMatch(trn, m);
+      }
+
+      // Score Override handler
+      const scoreBtn = card.querySelector('.score-override-btn');
+      if(scoreBtn){
+        scoreBtn.onclick = () => openScoreOverrideModal(trn, m);
+      }
+
+      grid.appendChild(card);
     });
 
     if(adminMode){
-      const addBtn = container.querySelector('#addManualMatchBtn');
+      const addBtn = container.querySelector('#addSingleMatchBtn');
       if(addBtn) addBtn.onclick = () => openManualMatchModal(trn);
     }
   }
 
-  // Score Entry Modal
-  function openScoreModal(trn, match){
+  // --- VIEW: POINTS TABLE (Strict 2/1/0 rules) ---
+  function renderPointsTableView(container, trn){
+    if(!trn){ container.innerHTML = '<p>No tournament selected.</p>'; return; }
+
+    container.innerHTML = '<div style="margin-bottom:14px">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
+      '<h3 style="font-size:16px;font-weight:800;margin:0">Official Standings &amp; Points Table</h3>' +
+      '<span class="pill" style="font-size:11px;background:rgba(59,130,246,.2);color:#60a5fa">STRICT SCORING: WIN = 2 PTS · DRAW = 1 PT · LOSS = 0 PTS</span>' +
+      '</div>' +
+      '</div>' +
+      '<div id="tablesBox"></div>';
+
+    const tBox = container.querySelector('#tablesBox');
+
+    if(trn.format === 'group_knockout'){
+      // Render Group A and Group B
+      const grpAParticipants = trn.participants.filter((_, idx) => idx % 2 === 0);
+      const grpBParticipants = trn.participants.filter((_, idx) => idx % 2 !== 0);
+      const grpAFixtures = trn.fixtures.filter(m => m.group === 'A');
+      const grpBFixtures = trn.fixtures.filter(m => m.group === 'B');
+
+      const stdA = calculateStandings(grpAParticipants, grpAFixtures);
+      const stdB = calculateStandings(grpBParticipants, grpBFixtures);
+
+      const renderSingleTable = (title, standings, qualifyCount) => {
+        let html = '<div style="margin-bottom:24px">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">' +
+          '<h4 style="font-size:15px;font-weight:800;margin:0">' + title + '</h4>' +
+          '<span class="pill" style="font-size:10.5px;background:rgba(34,197,94,.18);color:#34d399">Top ' + qualifyCount + ' Advance to Semi-Finals</span>' +
+          '</div>' +
+          '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:16px;border:1px solid rgba(255,255,255,.1)">' +
+          '<table style="width:100%;border-collapse:collapse;font-size:13px;text-align:center">' +
+          '<thead><tr style="background:rgba(255,255,255,.08);color:var(--muted)">' +
+          '<th style="padding:10px 14px;text-align:left">Rank</th>' +
+          '<th style="padding:10px 14px;text-align:left">Participant</th>' +
+          '<th style="padding:10px 8px">P</th>' +
+          '<th style="padding:10px 8px">W</th>' +
+          '<th style="padding:10px 8px">D</th>' +
+          '<th style="padding:10px 8px">L</th>' +
+          '<th style="padding:10px 10px">DIFF</th>' +
+          '<th style="padding:10px 14px;font-weight:800;color:var(--gold)">PTS</th>' +
+          '</tr></thead><tbody>';
+
+        standings.forEach(s => {
+          const isQualified = s.rank <= qualifyCount;
+          html += '<tr style="border-top:1px solid rgba(255,255,255,.06);background:' + (isQualified ? 'rgba(34,197,94,.06)' : 'transparent') + '">' +
+            '<td style="padding:10px 14px;text-align:left;font-weight:800">' + (s.rank === 1 ? '👑 1' : s.rank) + (isQualified ? ' <span style="color:#34d399;font-size:10px">Q</span>' : '') + '</td>' +
+            '<td style="padding:10px 14px;text-align:left;display:flex;align-items:center;gap:8px">' +
+            '<span>' + (s.avatar || (s.isBot ? '🤖' : '👤')) + '</span>' +
+            '<b>' + s.name + '</b>' +
+            (s.isBot ? '<span class="pill" style="font-size:9.5px;padding:2px 6px">BOT</span>' : '') +
+            '</td>' +
+            '<td style="padding:10px 8px">' + s.played + '</td>' +
+            '<td style="padding:10px 8px;color:#34d399;font-weight:700">' + s.won + '</td>' +
+            '<td style="padding:10px 8px;color:#f59e0b">' + s.draw + '</td>' +
+            '<td style="padding:10px 8px;color:#f87171">' + s.lost + '</td>' +
+            '<td style="padding:10px 10px">' + (s.diff > 0 ? ('+' + s.diff) : s.diff) + '</td>' +
+            '<td style="padding:10px 14px;font-weight:900;font-size:15px;color:var(--gold)">' + s.pts + '</td>' +
+            '</tr>';
+        });
+
+        html += '</tbody></table></div></div>';
+        return html;
+      };
+
+      tBox.innerHTML = renderSingleTable('Group A Standings', stdA, 2) + renderSingleTable('Group B Standings', stdB, 2);
+
+    } else {
+      // League Standings (Round Robin or Overall)
+      const standings = calculateStandings(trn.participants, trn.fixtures);
+      let html = '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:16px;border:1px solid rgba(255,255,255,.1)">' +
+        '<table style="width:100%;border-collapse:collapse;font-size:13.5px;text-align:center">' +
+        '<thead><tr style="background:rgba(255,255,255,.08);color:var(--muted)">' +
+        '<th style="padding:10px 14px;text-align:left">Rank</th>' +
+        '<th style="padding:10px 14px;text-align:left">Participant</th>' +
+        '<th style="padding:10px 10px">P</th>' +
+        '<th style="padding:10px 10px">W</th>' +
+        '<th style="padding:10px 10px">D</th>' +
+        '<th style="padding:10px 10px">L</th>' +
+        '<th style="padding:10px 12px">DIFF</th>' +
+        '<th style="padding:10px 14px;font-weight:800;color:var(--gold)">PTS</th>' +
+        '</tr></thead><tbody>';
+
+      standings.forEach(s => {
+        html += '<tr style="border-top:1px solid rgba(255,255,255,.06);background:' + (s.rank === 1 ? 'rgba(245,158,11,.08)' : 'transparent') + '">' +
+          '<td style="padding:10px 14px;text-align:left;font-weight:800">' + (s.rank === 1 ? '👑 1' : s.rank) + '</td>' +
+          '<td style="padding:10px 14px;text-align:left;display:flex;align-items:center;gap:8px">' +
+          '<span>' + (s.avatar || (s.isBot ? '🤖' : '👤')) + '</span>' +
+          '<b>' + s.name + '</b>' +
+          (s.isBot ? '<span class="pill" style="font-size:9.5px;padding:2px 6px">BOT</span>' : '') +
+          '</td>' +
+          '<td style="padding:10px 10px">' + s.played + '</td>' +
+          '<td style="padding:10px 10px;color:#34d399;font-weight:700">' + s.won + '</td>' +
+          '<td style="padding:10px 10px;color:#f59e0b">' + s.draw + '</td>' +
+          '<td style="padding:10px 10px;color:#f87171">' + s.lost + '</td>' +
+          '<td style="padding:10px 12px">' + (s.diff > 0 ? ('+' + s.diff) : s.diff) + '</td>' +
+          '<td style="padding:10px 14px;font-weight:900;font-size:16px;color:var(--gold)">' + s.pts + '</td>' +
+          '</tr>';
+      });
+
+      html += '</tbody></table></div>';
+      tBox.innerHTML = html;
+    }
+  }
+
+  // --- VIEW: KNOCKOUT BRACKET ---
+  function renderBracketView(container, trn){
+    if(!trn || !trn.fixtures){ container.innerHTML = '<p>No tournament selected.</p>'; return; }
+    const koMatches = trn.fixtures.filter(m => m.id.startsWith('ko_'));
+
+    if(koMatches.length === 0){
+      container.innerHTML = '<div class="glass" style="text-align:center;padding:36px;border-radius:18px"><div style="font-size:40px">🌳</div><h3>Knockout Bracket Not Active</h3><p style="color:var(--muted)">This tournament uses Round Robin league format. Choose Single Elimination or Group Stage + Knockout to view bracket tree.</p></div>';
+      return;
+    }
+
+    container.innerHTML = '<div style="margin-bottom:14px">' +
+      '<h3 style="font-size:16px;font-weight:800;margin:0">Interactive Tournament Progression Bracket</h3>' +
+      '</div>' +
+      '<div id="bracketTree" style="display:flex;gap:24px;overflow-x:auto;padding:16px 0;align-items:center"></div>';
+
+    const tree = container.querySelector('#bracketTree');
+    const rounds = [...new Set(koMatches.map(m => m.round))].sort((a,b)=>a-b);
+
+    rounds.forEach(rNum => {
+      const col = document.createElement('div');
+      col.style.cssText = 'display:flex;flex-direction:column;gap:18px;min-width:220px';
+      const roundMatches = koMatches.filter(m => m.round === rNum);
+      const rTitle = roundMatches[0] ? roundMatches[0].roundName : ('Round ' + rNum);
+
+      col.innerHTML = '<div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;text-align:center;padding:4px;border-radius:8px;background:rgba(255,255,255,.05)">' + rTitle + '</div>';
+
+      roundMatches.forEach(m => {
+        const bCard = document.createElement('div');
+        bCard.className = 'glass';
+        bCard.style.cssText = 'padding:10px 14px;border-radius:14px;border:1px solid ' + (m.status === 'live' ? 'rgba(245,158,11,.4)' : 'rgba(255,255,255,.15)') + ';font-size:13px;position:relative';
+
+        const p1Won = m.status === 'completed' && m.winnerId === m.p1.id;
+        const p2Won = m.status === 'completed' && m.winnerId === m.p2.id;
+
+        bCard.innerHTML = '<div style="display:flex;justify-content:space-between;padding:4px 0;' + (p1Won ? 'color:var(--gold);font-weight:800' : (m.p1.isTbd ? 'color:var(--muted)' : '')) + '">' +
+          '<span>' + (p1Won ? '👑 ' : '') + m.p1.name + '</span><b>' + (m.score1 ?? '-') + '</b>' +
+          '</div>' +
+          '<div style="height:1px;background:rgba(255,255,255,.1);margin:4px 0"></div>' +
+          '<div style="display:flex;justify-content:space-between;padding:4px 0;' + (p2Won ? 'color:var(--gold);font-weight:800' : (m.p2.isTbd ? 'color:var(--muted)' : '')) + '">' +
+          '<span>' + (p2Won ? '👑 ' : '') + m.p2.name + '</span><b>' + (m.score2 ?? '-') + '</b>' +
+          '</div>' +
+          (m.status === 'completed' ? '<div style="font-size:10.5px;color:#34d399;text-align:center;margin-top:4px">✓ COMPLETED</div>' : (m.status === 'live' ? '<div style="font-size:10.5px;color:#f59e0b;text-align:center;margin-top:4px">● LIVE</div>' : ''));
+
+        col.appendChild(bCard);
+      });
+      tree.appendChild(col);
+    });
+  }
+
+  // --- VIEW: CHAMPION & PODIUM ---
+  function renderChampionView(container, trn){
+    if(!trn){ container.innerHTML = '<p>No tournament selected.</p>'; return; }
+
+    const podium = trn.podium;
+    const champion = trn.champion || (podium ? podium.first : null);
+    const second = podium ? podium.second : null;
+    const third = podium ? podium.third : null;
+
+    container.innerHTML = '<div class="glass" style="text-align:center;padding:32px 20px;border-radius:24px;background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(236,72,153,.18));border:1px solid rgba(245,158,11,.4);margin-bottom:24px">' +
+      '<div style="font-size:52px;animation:chatFloatUp 2s infinite alternate">👑</div>' +
+      '<h2 style="font-size:26px;font-weight:900;margin:8px 0;color:var(--gold)">' + (champion ? champion.name : 'Championship In Progress') + '</h2>' +
+      '<p style="font-size:14px;color:var(--soft);margin:0">' + (champion ? ('Official Champion of ' + trn.name) : 'Play through scheduled matches to declare the official winner!') + '</p>' +
+      '</div>' +
+
+      // 3D Olympic Podium
+      '<div style="display:flex;align-items:flex-end;justify-content:center;gap:16px;margin:36px 0;height:180px">' +
+      // 2nd Place
+      (second ?
+        '<div style="text-align:center;width:100px">' +
+        '<div style="font-size:22px">🥈</div><b style="font-size:13px">' + second.name + '</b>' +
+        '<div style="height:100px;background:linear-gradient(180deg,#94a3b8,#475569);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;font-weight:900;font-size:20px;color:#fff">2<br><small style="font-size:11px">Runner-up</small></div>' +
+        '</div>' :
+        '<div style="text-align:center;width:100px;opacity:.4"><div style="font-size:22px">🥈</div><div style="height:100px;background:rgba(255,255,255,.06);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;color:#fff">2</div></div>') +
+
+      // 1st Place (Center & Highest)
+      (champion ?
+        '<div style="text-align:center;width:120px">' +
+        '<div style="font-size:30px">👑</div><b style="font-size:14px;color:var(--gold)">' + champion.name + '</b>' +
+        '<div style="height:140px;background:linear-gradient(180deg,#f59e0b,#b45309);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;font-weight:900;font-size:24px;color:#fff;box-shadow:0 0 30px rgba(245,158,11,.5)">1<br><small style="font-size:12px">CHAMPION</small></div>' +
+        '</div>' :
+        '<div style="text-align:center;width:120px;opacity:.4"><div style="font-size:30px">👑</div><div style="height:140px;background:rgba(255,255,255,.08);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;color:#fff">1</div></div>') +
+
+      // 3rd Place
+      (third ?
+        '<div style="text-align:center;width:100px">' +
+        '<div style="font-size:22px">🥉</div><b style="font-size:13px">' + third.name + '</b>' +
+        '<div style="height:75px;background:linear-gradient(180deg,#d97706,#78350f);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;font-weight:900;font-size:20px;color:#fff">3<br><small style="font-size:11px">3rd Place</small></div>' +
+        '</div>' :
+        '<div style="text-align:center;width:100px;opacity:.4"><div style="font-size:22px">🥉</div><div style="height:75px;background:rgba(255,255,255,.05);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;color:#fff">3</div></div>') +
+      '</div>';
+  }
+
+  // --- VIEW: PARTICIPANTS & TEAMS ---
+  function renderParticipantsView(container, trn, adminMode){
+    container.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px">' +
+      '<h3 style="font-size:16px;font-weight:800;margin:0">Tournament Participants (' + trn.participants.length + ')</h3>' +
+      (adminMode ?
+        '<div style="display:flex;gap:8px">' +
+        '<button id="importRoomPlayersBtn" class="primary" style="padding:6px 12px;border-radius:8px;font-size:12px">📥 Import Online Room Players</button>' +
+        '<button id="addBotBtn" class="gbtn" style="padding:6px 12px;border-radius:8px;font-size:12px">🤖 Add AI Bot</button>' +
+        '<button id="addPlayerBtn" class="gbtn" style="padding:6px 12px;border-radius:8px;font-size:12px">+ Add Participant</button>' +
+        '</div>' : '') +
+      '</div>' +
+      '<div id="partGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px"></div>';
+
+    const grid = container.querySelector('#partGrid');
+
+    trn.participants.forEach((p, idx) => {
+      const card = document.createElement('div');
+      card.className = 'glass';
+      card.style.cssText = 'padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:space-between';
+
+      card.innerHTML = '<div style="display:flex;align-items:center;gap:10px">' +
+        '<span style="font-size:24px">' + (p.avatar || (p.isBot ? '🤖' : '👤')) + '</span>' +
+        '<div>' +
+        '<b style="font-size:14px">' + p.name + '</b>' +
+        '<div style="font-size:11.5px;color:var(--muted)">' + (p.isBot ? ('AI Bot · ' + (p.botDiff || 'medium').toUpperCase()) : ('Participant #' + (idx + 1))) + '</div>' +
+        '</div>' +
+        '</div>' +
+        (adminMode && trn.participants.length > 2 ? '<button class="gbtn del-p-btn" style="padding:4px 8px;border-radius:6px;font-size:11px;color:#ef4444">Remove</button>' : '');
+
+      if(adminMode && trn.participants.length > 2){
+        card.querySelector('.del-p-btn').onclick = () => {
+          if(confirm('Remove ' + p.name + ' from tournament?')){
+            trn.participants = trn.participants.filter(x => x.id !== p.id);
+            if(trn.format === 'group_knockout') trn.fixtures = generateGroupStageAndKnockout(trn.participants, trn.gameId);
+            else if(trn.format === 'single_elim') trn.fixtures = generateKnockoutFixtures(trn.participants, trn.gameId);
+            else trn.fixtures = generateRoundRobinFixtures(trn.participants, trn.gameId);
+            saveState();
+            renderTournamentHub();
+            toast('Participant removed');
+          }
+        };
+      }
+
+      grid.appendChild(card);
+    });
+
+    if(adminMode){
+      // Import Online Room Players
+      container.querySelector('#importRoomPlayersBtn').onclick = () => {
+        let addedCount = 0;
+        if(typeof roster !== 'undefined' && Array.isArray(roster) && roster.length > 0){
+          roster.forEach(r => {
+            if(!trn.participants.some(p => p.id === r.id || p.name.toLowerCase() === r.name.toLowerCase())){
+              trn.participants.push({
+                id: r.id,
+                name: r.name || 'Friend',
+                avatar: r.av || '🙂',
+                color: '#3b82f6',
+                isBot: false
+              });
+              addedCount++;
+            }
+          });
+        }
+        if(addedCount > 0){
+          if(trn.format === 'group_knockout') trn.fixtures = generateGroupStageAndKnockout(trn.participants, trn.gameId);
+          else if(trn.format === 'single_elim') trn.fixtures = generateKnockoutFixtures(trn.participants, trn.gameId);
+          else trn.fixtures = generateRoundRobinFixtures(trn.participants, trn.gameId);
+          saveState();
+          renderTournamentHub();
+          toast('📥 Imported ' + addedCount + ' online room players!');
+        } else {
+          toast('No new room players to import.');
+        }
+      };
+
+      // Add AI Bot
+      container.querySelector('#addBotBtn').onclick = () => {
+        const botNum = trn.participants.filter(p => p.isBot).length + 1;
+        const diffs = ['easy', 'medium', 'hard'];
+        const chosenDiff = diffs[(botNum - 1) % diffs.length];
+        const botName = 'Bot ' + String.fromCharCode(64 + botNum) + ' (' + chosenDiff.toUpperCase() + ')';
+
+        trn.participants.push({
+          id: 'bot_' + Date.now() + '_' + botNum,
+          name: botName,
+          avatar: '🤖',
+          color: '#10b981',
+          isBot: true,
+          botDiff: chosenDiff
+        });
+
+        if(trn.format === 'group_knockout') trn.fixtures = generateGroupStageAndKnockout(trn.participants, trn.gameId);
+        else if(trn.format === 'single_elim') trn.fixtures = generateKnockoutFixtures(trn.participants, trn.gameId);
+        else trn.fixtures = generateRoundRobinFixtures(trn.participants, trn.gameId);
+
+        saveState();
+        renderTournamentHub();
+        toast('🤖 Added AI Bot: ' + botName);
+      };
+
+      // Add Custom Participant
+      container.querySelector('#addPlayerBtn').onclick = () => {
+        const name = prompt('Enter participant / team name:');
+        if(name && name.trim()){
+          trn.participants.push({
+            id: 'p_' + Date.now(),
+            name: name.trim(),
+            avatar: '👤',
+            color: '#3b82f6',
+            isBot: false
+          });
+          if(trn.format === 'group_knockout') trn.fixtures = generateGroupStageAndKnockout(trn.participants, trn.gameId);
+          else if(trn.format === 'single_elim') trn.fixtures = generateKnockoutFixtures(trn.participants, trn.gameId);
+          else trn.fixtures = generateRoundRobinFixtures(trn.participants, trn.gameId);
+          saveState();
+          renderTournamentHub();
+          toast('✅ Added: ' + name.trim());
+        }
+      };
+    }
+  }
+
+  // --- VIEW: ALL TOURNAMENTS LIST ---
+  function renderTournamentsListView(container, adminMode){
+    container.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">' +
+      '<h3 style="font-size:16px;font-weight:800;margin:0">Tournaments Repository (' + T_STATE.list.length + ')</h3>' +
+      (adminMode ? '<button id="repoNewTrnBtn" class="primary" style="padding:6px 14px;border-radius:10px;font-size:12.5px">+ Create New</button>' : '') +
+      '</div>' +
+      '<div id="trnRepoList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px"></div>';
+
+    if(adminMode){
+      container.querySelector('#repoNewTrnBtn').onclick = () => {
+        T_STATE.curView = 'create';
+        renderTournamentHub();
+      };
+    }
+
+    const list = container.querySelector('#trnRepoList');
+    T_STATE.list.forEach(t => {
+      const card = document.createElement('div');
+      card.className = 'glass';
+      card.style.cssText = 'padding:16px;border-radius:16px;border:1px solid ' + (t.id === T_STATE.activeId ? 'var(--gold)' : 'rgba(255,255,255,.1)') + ';display:flex;flex-direction:column;gap:10px';
+
+      card.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between">' +
+        '<div style="display:flex;align-items:center;gap:10px">' +
+        '<span style="font-size:28px">' + t.banner + '</span>' +
+        '<div><b style="font-size:15px">' + t.name + '</b><div style="font-size:12px;color:var(--muted)">' + (t.participants.length) + ' Participants · ' + t.format.replace('_',' ').toUpperCase() + '</div></div>' +
+        '</div>' +
+        '<span class="pill" style="font-size:11px">' + t.status.toUpperCase() + '</span>' +
+        '</div>' +
+        '<p style="font-size:12.5px;color:var(--soft);margin:0;line-height:1.4">' + t.desc + '</p>' +
+        '<div style="display:flex;gap:8px;margin-top:4px">' +
+        '<button class="primary select-trn-btn" style="flex:1;padding:7px;border-radius:8px;font-size:12.5px">' + (t.id === T_STATE.activeId ? '✓ Active Dashboard' : 'Open Dashboard') + '</button>' +
+        (adminMode && T_STATE.list.length > 1 ? '<button class="gbtn del-trn-btn" style="padding:7px 12px;border-radius:8px;font-size:12.5px;color:#ef4444">Delete</button>' : '') +
+        '</div>';
+
+      card.querySelector('.select-trn-btn').onclick = () => {
+        T_STATE.activeId = t.id;
+        T_STATE.curView = 'overview';
+        saveState();
+        renderTournamentHub();
+        toast('🏆 Switched to ' + t.name);
+      };
+
+      const delBtn = card.querySelector('.del-trn-btn');
+      if(delBtn){
+        delBtn.onclick = () => {
+          if(confirm('Delete tournament ' + t.name + '?')){
+            T_STATE.list = T_STATE.list.filter(x => x.id !== t.id);
+            if(T_STATE.activeId === t.id) T_STATE.activeId = T_STATE.list[0]?.id || null;
+            saveState();
+            renderTournamentHub();
+            toast('Tournament deleted');
+          }
+        };
+      }
+      list.appendChild(card);
+    });
+  }
+
+  // --- VIEW: 6-STEP HOST CREATION WIZARD ---
+  function renderCreateTournamentView(container){
+    const games = getAuthorizedGameList();
+    const gameOptions = games.map(g => '<option value="' + g.id + '">' + g.emoji + ' ' + g.name + ' (' + g.cat + ')</option>').join('');
+
+    container.innerHTML = '<div class="glass" style="max-width:620px;margin:auto;padding:26px;border-radius:24px;border:1px solid rgba(255,255,255,.15);box-shadow:0 12px 40px rgba(0,0,0,.35)">' +
+      '<div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">' +
+      '<span style="font-size:32px">👑</span>' +
+      '<div>' +
+      '<h3 style="font-size:18px;font-weight:900;margin:0">Create Host-Controlled Tournament</h3>' +
+      '<p style="font-size:12px;color:var(--muted);margin:2px 0 0">Configure settings, participants, bots, and lock single game</p>' +
+      '</div>' +
+      '</div>' +
+
+      '<div style="display:flex;flex-direction:column;gap:14px">' +
+      // Step 1: Details
+      '<div style="padding:14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)">' +
+      '<div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:8px">STEP 1: TOURNAMENT SETUP</div>' +
+      '<div style="margin-bottom:10px">' +
+      '<label style="font-size:12px;color:var(--muted)">Tournament Name</label>' +
+      '<input id="crTrnName" placeholder="e.g. Friends Championship 2026" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' +
+      '</div>' +
+      '<div style="margin-bottom:10px">' +
+      '<label style="font-size:12px;color:var(--muted)">Description / Rules</label>' +
+      '<input id="crTrnDesc" placeholder="e.g. Official championship with strict 2-1-0 points table" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      '<div><label style="font-size:12px;color:var(--muted)">Tournament Type</label><select id="crTrnType" style="width:100%;padding:9px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"><option value="individual">1v1 Individual Players</option><option value="team">Team vs Team</option></select></div>' +
+      '<div><label style="font-size:12px;color:var(--muted)">Tournament Format</label><select id="crTrnFormat" style="width:100%;padding:9px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"><option value="group_knockout">Group Stage + Knockout</option><option value="single_elim">Single Elimination</option><option value="round_robin">Round Robin League</option></select></div>' +
+      '</div>' +
+      '</div>' +
+
+      // Step 2: Locked Game Selection
+      '<div style="padding:14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)">' +
+      '<div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:8px">STEP 2: LOCKED GAME SELECTION (EXACTLY ONE GAME)</div>' +
+      '<label style="font-size:12px;color:var(--muted)">Select Authorized Game (Locked for the entire tournament)</label>' +
+      '<select id="crTrnGame" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' + gameOptions + '</select>' +
+      '</div>' +
+
+      // Step 3: Match Format
+      '<div style="padding:14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)">' +
+      '<div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:8px">STEP 3: MATCH FORMAT</div>' +
+      '<select id="crTrnMatchFormat" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' +
+      '<option value="1v1">1 vs 1 Single Match</option>' +
+      '<option value="2v2">2 vs 2 Duo Match</option>' +
+      '</select>' +
+      '</div>' +
+
+      // Step 4: Participants & AI Bots
+      '<div style="padding:14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">' +
+      '<div style="font-size:12px;font-weight:800;color:var(--gold)">STEP 4: DYNAMIC PARTICIPANTS &amp; BOTS</div>' +
+      '<button id="crImportRoomBtn" type="button" class="gbtn" style="font-size:11px;padding:4px 8px;border-radius:6px">📥 Import Online Room</button>' +
+      '</div>' +
+      '<label style="font-size:12px;color:var(--muted)">Participant Names (Comma separated, zero hardcoded values)</label>' +
+      '<textarea id="crTrnParticipants" rows="3" placeholder="Enter custom names, e.g. Alex, Jordan, Taylor, Sam..." style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"></textarea>' +
+      '<div style="display:flex;align-items:center;gap:12px;margin-top:8px">' +
+      '<label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px">' +
+      '<input type="checkbox" id="crAddBotsCheck"> Include AI Bots' +
+      '</label>' +
+      '<select id="crBotCount" style="padding:6px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);font-size:12px">' +
+      '<option value="2">2 AI Bots</option>' +
+      '<option value="4">4 AI Bots</option>' +
+      '</select>' +
+      '</div>' +
+      '</div>' +
+
+      // Step 5 & 6: Action Buttons
+      '<div style="display:flex;gap:10px;margin-top:10px">' +
+      '<button id="crCancelBtn" class="gbtn" style="flex:1;padding:12px;border-radius:12px;font-size:14px">Cancel</button>' +
+      '<button id="crSubmitBtn" class="primary" style="flex:2;padding:12px;border-radius:12px;font-size:15px;font-weight:800">🚀 Shuffle, Generate &amp; Start Tournament</button>' +
+      '</div>' +
+      '</div>' +
+      '</div>';
+
+    // Hook Import Button in Wizard
+    container.querySelector('#crImportRoomBtn').onclick = () => {
+      const names = [];
+      if(typeof roster !== 'undefined' && Array.isArray(roster)){
+        roster.forEach(r => { if(r.name) names.push(r.name); });
+      }
+      if(names.length === 0){
+        const cur = getCurrentUserName();
+        if(cur) names.push(cur);
+      }
+      const txt = container.querySelector('#crTrnParticipants');
+      if(names.length > 0){
+        txt.value = names.join(', ');
+        toast('📥 Imported ' + names.length + ' online room players!');
+      } else {
+        toast('No online room players found.');
+      }
+    };
+
+    container.querySelector('#crCancelBtn').onclick = () => {
+      T_STATE.curView = T_STATE.list.length > 0 ? 'overview' : 'empty';
+      renderTournamentHub();
+    };
+
+    container.querySelector('#crSubmitBtn').onclick = () => {
+      const name = container.querySelector('#crTrnName').value.trim() || 'Tournament ' + (T_STATE.list.length + 1);
+      const desc = container.querySelector('#crTrnDesc').value.trim() || 'Championship tournament with strict 2-1-0 points table';
+      const type = container.querySelector('#crTrnType').value;
+      const format = container.querySelector('#crTrnFormat').value;
+      const gameId = container.querySelector('#crTrnGame').value || 'ttt';
+      const matchFormat = container.querySelector('#crTrnMatchFormat').value;
+      const rawNames = container.querySelector('#crTrnParticipants').value.split(',').map(s => s.trim()).filter(Boolean);
+      const addBots = container.querySelector('#crAddBotsCheck').checked;
+      const botCount = parseInt(container.querySelector('#crBotCount').value) || 2;
+
+      const colors = ['#3b82f6','#ef4444','#10b981','#f59e0b','#a855f7','#ec4899','#06b6d4','#f97316'];
+      const participants = [];
+
+      rawNames.forEach((nm, idx) => {
+        participants.push({
+          id: 'p_' + Date.now() + '_' + idx,
+          name: nm,
+          avatar: '👤',
+          color: colors[idx % colors.length],
+          isBot: false
+        });
+      });
+
+      if(addBots){
+        const diffs = ['easy', 'medium', 'hard'];
+        for(let b = 1; b <= botCount; b++){
+          participants.push({
+            id: 'bot_' + Date.now() + '_' + b,
+            name: 'Bot ' + String.fromCharCode(64 + b),
+            avatar: '🤖',
+            color: '#10b981',
+            isBot: true,
+            botDiff: diffs[(b - 1) % diffs.length]
+          });
+        }
+      }
+
+      if(participants.length < 2){
+        toast('⚠️ Please provide at least 2 participants (or enable AI bots)');
+        return;
+      }
+
+      // Automatically shuffle participants
+      const shuffled = shuffleParticipants(participants);
+
+      let fixtures = [];
+      if(format === 'group_knockout') fixtures = generateGroupStageAndKnockout(shuffled, gameId);
+      else if(format === 'single_elim') fixtures = generateKnockoutFixtures(shuffled, gameId);
+      else fixtures = generateRoundRobinFixtures(shuffled, gameId);
+
+      const newTrn = {
+        id: 'trn_' + Date.now(),
+        name,
+        desc,
+        banner: '🏆',
+        gameId,
+        type,
+        format,
+        matchFormat,
+        status: 'live',
+        participants: shuffled,
+        fixtures,
+        rules: 'Strict Points Rule: WIN = 2, DRAW = 1 each, LOSS = 0. Highest points champion.',
+        champion: null,
+        podium: null
+      };
+
+      T_STATE.list.unshift(newTrn);
+      T_STATE.activeId = newTrn.id;
+      T_STATE.curView = 'fixtures';
+      saveState();
+      renderTournamentHub();
+      toast('🎉 Tournament Created & Launched Successfully!');
+    };
+  }
+
+  // Score Override Modal for Host
+  function openScoreOverrideModal(trn, match){
     let modal = document.getElementById('trnScoreModal');
     if(!modal){
       modal = document.createElement('div');
@@ -10252,9 +11333,9 @@ document.addEventListener('DOMContentLoaded', () => {
       modal.className = 'modal glass';
       document.body.appendChild(modal);
     }
-    modal.innerHTML = '<div class="mcard glass" style="max-width:360px;text-align:center">' +
+    modal.innerHTML = '<div class="mcard glass" style="max-width:380px;text-align:center">' +
       '<div style="font-size:32px">🏆</div>' +
-      '<h3 style="margin:8px 0">Record Match Score</h3>' +
+      '<h3 style="margin:8px 0">Authoritative Score Entry</h3>' +
       '<p style="font-size:12.5px;color:var(--muted)">Match #' + match.matchNum + ' · ' + match.roundName + '</p>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0">' +
       '<div>' +
@@ -10280,34 +11361,17 @@ document.addEventListener('DOMContentLoaded', () => {
       match.score1 = s1;
       match.score2 = s2;
       match.status = 'completed';
-      match.winnerId = s1 > s2 ? match.p1.id : s2 > s1 ? match.p2.id : 'draw';
+      match.winnerId = s1 > s2 ? match.p1.id : (s2 > s1 ? match.p2.id : 'draw');
 
-      // Advance winner in knockout if applicable
-      if(match.nextMatchId){
-        const nextM = trn.fixtures.find(m => m.id === match.nextMatchId);
-        if(nextM){
-          const winnerTeam = s1 > s2 ? match.p1 : match.p2;
-          if(nextM.p1.id === 'tbd') nextM.p1 = Object.assign({}, winnerTeam);
-          else if(nextM.p2.id === 'tbd') nextM.p2 = Object.assign({}, winnerTeam);
-        }
-      }
-
-      // Check if all matches completed and declare champion
-      const allDone = trn.fixtures.every(m => m.status === 'completed');
-      if(allDone){
-        const standings = calculateStandings(trn);
-        if(standings.length > 0) trn.champion = standings[0];
-        trn.status = 'completed';
-      }
-
+      checkAndAdvanceTournament(trn);
       saveState();
       modal.hidden = true;
-      toast('✅ Match Result Saved!');
+      toast('✅ Match Result Saved & Progression Updated!');
       renderTournamentHub();
     };
   }
 
-  // Manual Match Creator Modal
+  // Manual Match Modal
   function openManualMatchModal(trn){
     let modal = document.getElementById('trnManualMatchModal');
     if(!modal){
@@ -10316,12 +11380,12 @@ document.addEventListener('DOMContentLoaded', () => {
       modal.className = 'modal glass';
       document.body.appendChild(modal);
     }
-    const teamOpts = trn.participants.map(p => '<option value="' + p.id + '">' + p.name + '</option>').join('');
+    const opts = trn.participants.map(p => '<option value="' + p.id + '">' + p.name + '</option>').join('');
     modal.innerHTML = '<div class="mcard glass" style="max-width:380px;text-align:left">' +
       '<h3 style="margin:0 0 12px">Create Manual Fixture</h3>' +
-      '<div style="margin-bottom:10px"><label style="font-size:12px;color:var(--muted)">Team / Player 1</label><select id="mmP1" style="width:100%;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' + teamOpts + '</select></div>' +
-      '<div style="margin-bottom:10px"><label style="font-size:12px;color:var(--muted)">Team / Player 2</label><select id="mmP2" style="width:100%;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' + teamOpts + '</select></div>' +
-      '<div style="margin-bottom:10px"><label style="font-size:12px;color:var(--muted)">Round Name</label><input id="mmRound" value="Match ' + (trn.fixtures.length + 1) + '" style="width:100%;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"></div>' +
+      '<div style="margin-bottom:10px"><label style="font-size:12px;color:var(--muted)">Participant 1</label><select id="mmP1" style="width:100%;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' + opts + '</select></div>' +
+      '<div style="margin-bottom:10px"><label style="font-size:12px;color:var(--muted)">Participant 2</label><select id="mmP2" style="width:100%;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' + opts + '</select></div>' +
+      '<div style="margin-bottom:10px"><label style="font-size:12px;color:var(--muted)">Round / Match Name</label><input id="mmRound" value="Match ' + (trn.fixtures.length + 1) + '" style="width:100%;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"></div>' +
       '<div style="display:flex;gap:10px;margin-top:16px">' +
       '<button id="mmCancel" class="gbtn" style="flex:1;padding:8px;border-radius:10px">Cancel</button>' +
       '<button id="mmSave" class="primary" style="flex:1;padding:8px;border-radius:10px">Add Match</button>' +
@@ -10336,18 +11400,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if(p1Id === p2Id){ toast('⚠️ Participant cannot play against themselves'); return; }
       const p1 = trn.participants.find(p => p.id === p1Id);
       const p2 = trn.participants.find(p => p.id === p2Id);
-      const rName = modal.querySelector('#mmRound').value.trim() || 'Round Match';
+      const rName = modal.querySelector('#mmRound').value.trim() || 'Special Match';
 
       trn.fixtures.push({
         id: 'mm_' + Date.now(),
         matchNum: trn.fixtures.length + 1,
         round: 1,
         roundName: rName,
-        p1: { id: p1.id, name: p1.name, color: p1.color || '#3b82f6' },
-        p2: { id: p2.id, name: p2.name, color: p2.color || '#ef4444' },
-        gameId: trn.gameId || 'ttt',
-        date: new Date().toISOString().split('T')[0],
-        time: '19:00',
+        stage: 'manual',
+        p1: Object.assign({}, p1),
+        p2: Object.assign({}, p2),
+        gameId: trn.gameId,
         status: 'upcoming',
         score1: null,
         score2: null,
@@ -10356,231 +11419,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
       saveState();
       modal.hidden = true;
-      toast('✅ Match Added Successfully');
+      toast('✅ Match Added');
       renderTournamentHub();
-    };
-  }
-
-  // --- VIEW: POINTS TABLE (Strict 2/1/0 rules) ---
-  function renderPointsTableView(container, trn){
-    if(!trn){ container.innerHTML = '<p>No tournament selected.</p>'; return; }
-    const standings = calculateStandings(trn);
-
-    container.innerHTML = '<div style="margin-bottom:14px">' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
-      '<h3 style="font-size:16px;font-weight:800;margin:0">Official Tournament Standings</h3>' +
-      '<span class="pill" style="font-size:11px;background:rgba(59,130,246,.2);color:#60a5fa">WIN = 2 PTS · DRAW = 1 PT · LOSS = 0 PTS</span>' +
-      '</div>' +
-      '</div>' +
-      '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:16px;border:1px solid rgba(255,255,255,.1)">' +
-      '<table class="stbl" style="width:100%;border-collapse:collapse;font-size:13.5px;text-align:center">' +
-      '<thead><tr style="background:rgba(255,255,255,.08);color:var(--muted)">' +
-      '<th style="padding:10px 14px;text-align:left">Rank</th>' +
-      '<th style="padding:10px 14px;text-align:left">Participant / Team</th>' +
-      '<th style="padding:10px 10px">P</th>' +
-      '<th style="padding:10px 10px">W</th>' +
-      '<th style="padding:10px 10px">D</th>' +
-      '<th style="padding:10px 10px">L</th>' +
-      '<th style="padding:10px 14px;font-weight:800;color:var(--gold)">PTS</th>' +
-      '</tr></thead>' +
-      '<tbody id="pointsBody"></tbody>' +
-      '</table>' +
-      '</div>';
-
-    const tbody = container.querySelector('#pointsBody');
-    standings.forEach(s => {
-      const tr = document.createElement('tr');
-      tr.style.cssText = 'border-top:1px solid rgba(255,255,255,.06);background:' + (s.rank === 1 ? 'rgba(245,158,11,.08)' : 'transparent');
-      tr.innerHTML = '<td style="padding:10px 14px;text-align:left;font-weight:800">' + (s.rank === 1 ? '👑 1' : s.rank) + '</td>' +
-        '<td style="padding:10px 14px;text-align:left;display:flex;align-items:center;gap:8px">' +
-        '<span style="width:10px;height:10px;border-radius:50%;background:' + s.color + '"></span>' +
-        '<b>' + s.name + '</b>' +
-        '</td>' +
-        '<td style="padding:10px 10px">' + s.played + '</td>' +
-        '<td style="padding:10px 10px;color:#34d399;font-weight:700">' + s.won + '</td>' +
-        '<td style="padding:10px 10px;color:#f59e0b">' + s.draw + '</td>' +
-        '<td style="padding:10px 10px;color:#f87171">' + s.lost + '</td>' +
-        '<td style="padding:10px 14px;font-weight:900;font-size:16px;color:var(--gold)">' + s.pts + '</td>';
-      tbody.appendChild(tr);
-    });
-  }
-
-  // --- VIEW: KNOCKOUT BRACKET ---
-  function renderBracketView(container, trn){
-    if(!trn || !trn.fixtures){ container.innerHTML = '<p>No tournament selected.</p>'; return; }
-    const koMatches = trn.fixtures.filter(m => m.id.startsWith('ko_'));
-
-    if(koMatches.length === 0){
-      container.innerHTML = '<div class="glass" style="text-align:center;padding:36px;border-radius:18px"><div style="font-size:40px">🌳</div><h3>Knockout Bracket Not Active</h3><p style="color:var(--muted)">This tournament uses Round Robin league format. Choose Single Elimination or League + Knockout to view bracket tree.</p></div>';
-      return;
-    }
-
-    container.innerHTML = '<div style="margin-bottom:14px"><h3 style="font-size:16px;font-weight:800;margin:0">Interactive Tournament Bracket</h3></div>' +
-      '<div id="bracketTree" style="display:flex;gap:24px;overflow-x:auto;padding:16px 0;align-items:center"></div>';
-
-    const tree = container.querySelector('#bracketTree');
-    const rounds = [...new Set(koMatches.map(m => m.round))].sort((a,b)=>a-b);
-
-    rounds.forEach(rNum => {
-      const col = document.createElement('div');
-      col.style.cssText = 'display:flex;flex-direction:column;gap:18px;min-width:200px';
-      const rTitle = koMatches.find(m => m.round === rNum).roundName;
-      col.innerHTML = '<div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;text-align:center">' + rTitle + '</div>';
-
-      koMatches.filter(m => m.round === rNum).forEach(m => {
-        const bCard = document.createElement('div');
-        bCard.className = 'glass';
-        bCard.style.cssText = 'padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.15);font-size:12.5px;position:relative';
-        bCard.innerHTML = '<div style="display:flex;justify-content:space-between;padding:3px 0;' + (m.winnerId === m.p1.id ? 'color:var(--gold);font-weight:800' : '') + '">' +
-          '<span>' + m.p1.name + '</span><b>' + (m.score1 ?? '-') + '</b>' +
-          '</div>' +
-          '<div style="height:1px;background:rgba(255,255,255,.1);margin:4px 0"></div>' +
-          '<div style="display:flex;justify-content:space-between;padding:3px 0;' + (m.winnerId === m.p2.id ? 'color:var(--gold);font-weight:800' : '') + '">' +
-          '<span>' + m.p2.name + '</span><b>' + (m.score2 ?? '-') + '</b>' +
-          '</div>';
-        col.appendChild(bCard);
-      });
-      tree.appendChild(col);
-    });
-  }
-
-  // --- VIEW: CHAMPION & PODIUM ---
-  function renderChampionView(container, trn){
-    if(!trn){ container.innerHTML = '<p>No tournament selected.</p>'; return; }
-    const standings = calculateStandings(trn);
-    const top3 = standings.slice(0, 3);
-
-    container.innerHTML = '<div class="glass" style="text-align:center;padding:28px 20px;border-radius:20px;background:linear-gradient(135deg,rgba(245,158,11,.15),rgba(236,72,153,.15));border:1px solid rgba(245,158,11,.35);margin-bottom:20px">' +
-      '<div style="font-size:48px;animation:chatFloatUp 2s infinite alternate">👑</div>' +
-      '<h2 style="font-size:24px;font-weight:900;margin:8px 0;color:var(--gold)">' + (trn.champion ? trn.champion.name : (top3[0] ? top3[0].name : 'In Progress')) + '</h2>' +
-      '<p style="font-size:14px;color:var(--soft);margin:0">Official Champion of ' + trn.name + '</p>' +
-      '</div>' +
-      '<div style="display:flex;align-items:flex-end;justify-content:center;gap:14px;margin:30px 0;height:160px">' +
-      // 2nd Place
-      (top3[1] ? '<div style="text-align:center;width:90px">' +
-        '<div style="font-size:18px">🥈</div><b style="font-size:12.5px">' + top3[1].name + '</b>' +
-        '<div style="height:90px;background:linear-gradient(180deg,#94a3b8,#475569);border-radius:12px 12px 0 0;margin-top:6px;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff">2<br><small style="font-size:11px">' + top3[1].pts + ' pts</small></div>' +
-        '</div>' : '') +
-      // 1st Place
-      (top3[0] ? '<div style="text-align:center;width:100px">' +
-        '<div style="font-size:24px">👑</div><b style="font-size:13px;color:var(--gold)">' + top3[0].name + '</b>' +
-        '<div style="height:130px;background:linear-gradient(180deg,#f59e0b,#b45309);border-radius:12px 12px 0 0;margin-top:6px;display:grid;place-items:center;font-weight:900;font-size:22px;color:#fff;box-shadow:0 0 24px rgba(245,158,11,.4)">1<br><small style="font-size:12px">' + top3[0].pts + ' pts</small></div>' +
-        '</div>' : '') +
-      // 3rd Place
-      (top3[2] ? '<div style="text-align:center;width:90px">' +
-        '<div style="font-size:18px">🥉</div><b style="font-size:12.5px">' + top3[2].name + '</b>' +
-        '<div style="height:70px;background:linear-gradient(180deg,#d97706,#78350f);border-radius:12px 12px 0 0;margin-top:6px;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff">3<br><small style="font-size:11px">' + top3[2].pts + ' pts</small></div>' +
-        '</div>' : '') +
-      '</div>';
-  }
-
-  // --- VIEW: ALL TOURNAMENTS LIST ---
-  function renderTournamentsListView(container, adminMode){
-    container.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">' +
-      '<h3 style="font-size:16px;font-weight:800;margin:0">Tournaments Repository (' + T_STATE.list.length + ')</h3>' +
-      '</div>' +
-      '<div id="trnRepoList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px"></div>';
-
-    const list = container.querySelector('#trnRepoList');
-    T_STATE.list.forEach(t => {
-      const card = document.createElement('div');
-      card.className = 'glass';
-      card.style.cssText = 'padding:16px;border-radius:16px;border:1px solid ' + (t.id === T_STATE.activeId ? 'var(--gold)' : 'rgba(255,255,255,.1)') + ';display:flex;flex-direction:column;gap:10px';
-
-      card.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between">' +
-        '<div style="display:flex;align-items:center;gap:10px">' +
-        '<span style="font-size:28px">' + t.banner + '</span>' +
-        '<div><b style="font-size:15px">' + t.name + '</b><div style="font-size:12px;color:var(--muted)">' + (t.participants.length) + ' Participants · ' + t.format.replace('_',' ').toUpperCase() + '</div></div>' +
-        '</div>' +
-        '<span class="pill" style="font-size:11px">' + t.status.toUpperCase() + '</span>' +
-        '</div>' +
-        '<p style="font-size:12.5px;color:var(--soft);margin:0;line-height:1.4">' + t.desc + '</p>' +
-        '<div style="display:flex;gap:8px;margin-top:4px">' +
-        '<button class="primary select-trn-btn" style="flex:1;padding:7px;border-radius:8px;font-size:12.5px">' + (t.id === T_STATE.activeId ? '✓ Active Dashboard' : 'Open Dashboard') + '</button>' +
-        (adminMode && T_STATE.list.length > 1 ? '<button class="gbtn del-trn-btn" style="padding:7px 12px;border-radius:8px;font-size:12.5px;color:#ef4444">Delete</button>' : '') +
-        '</div>';
-
-      card.querySelector('.select-trn-btn').onclick = () => {
-        T_STATE.activeId = t.id;
-        T_STATE.curView = 'fixtures';
-        saveState();
-        renderTournamentHub();
-        toast('🏆 Switched to ' + t.name);
-      };
-
-      const delBtn = card.querySelector('.del-trn-btn');
-      if(delBtn){
-        delBtn.onclick = () => {
-          if(confirm('Delete tournament ' + t.name + '?')){
-            T_STATE.list = T_STATE.list.filter(x => x.id !== t.id);
-            if(T_STATE.activeId === t.id) T_STATE.activeId = T_STATE.list[0]?.id || null;
-            saveState();
-            renderTournamentHub();
-            toast('Tournament deleted');
-          }
-        };
-      }
-      list.appendChild(card);
-    });
-  }
-
-  // --- VIEW: CREATE TOURNAMENT ---
-  function renderCreateTournamentView(container){
-    container.innerHTML = '<div class="glass" style="max-width:540px;margin:auto;padding:24px;border-radius:20px;border:1px solid rgba(255,255,255,.15)">' +
-      '<h3 style="font-size:18px;font-weight:800;margin:0 0 16px">👑 Create New Tournament (Admin)</h3>' +
-      '<div style="display:flex;flex-direction:column;gap:12px">' +
-      '<div><label style="font-size:12.5px;color:var(--muted)">Tournament Name</label><input id="crTrnName" value="Champions Cup 2026" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"></div>' +
-      '<div><label style="font-size:12.5px;color:var(--muted)">Description / Rules</label><input id="crTrnDesc" value="All-star tournament with strict points" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"></div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
-      '<div><label style="font-size:12.5px;color:var(--muted)">Mode</label><select id="crTrnMode" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"><option value="team">Team vs Team</option><option value="individual">Individual Players</option></select></div>' +
-      '<div><label style="font-size:12.5px;color:var(--muted)">Format</label><select id="crTrnFormat" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"><option value="round_robin">Round Robin League</option><option value="single_elim">Single Elimination Knockout</option></select></div>' +
-      '</div>' +
-      '<div><label style="font-size:12.5px;color:var(--muted)">Participants / Teams (Comma separated)</label><textarea id="crTrnTeams" rows="3" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">CSK, MI, KKR, RCB</textarea></div>' +
-      '<button id="crSubmitBtn" class="primary" style="margin-top:10px;padding:12px;border-radius:12px;font-size:15px;font-weight:700">🚀 Generate &amp; Publish Tournament</button>' +
-      '</div>' +
-      '</div>';
-
-    container.querySelector('#crSubmitBtn').onclick = () => {
-      const name = container.querySelector('#crTrnName').value.trim() || 'New Tournament';
-      const desc = container.querySelector('#crTrnDesc').value.trim() || 'Tournament';
-      const type = container.querySelector('#crTrnMode').value;
-      const format = container.querySelector('#crTrnFormat').value;
-      const teamNames = container.querySelector('#crTrnTeams').value.split(',').map(s => s.trim()).filter(Boolean);
-
-      if(teamNames.length < 2){ toast('⚠️ Please provide at least 2 participants'); return; }
-
-      const colors = ['#facc15','#3b82f6','#ef4444','#a855f7','#10b981','#06b6d4','#ec4899','#f97316'];
-      const participants = teamNames.map((nm, idx) => ({
-        id: 'p_' + Date.now() + '_' + idx,
-        name: nm,
-        color: colors[idx % colors.length]
-      }));
-
-      const fixtures = format === 'single_elim' ?
-        generateKnockout(participants, 'ttt', new Date().toISOString().split('T')[0]) :
-        generateRoundRobin(participants, 'ttt', new Date().toISOString().split('T')[0]);
-
-      const newTrn = {
-        id: 'trn_' + Date.now(),
-        name,
-        desc,
-        banner: '🏆',
-        gameId: 'ttt',
-        type,
-        format,
-        status: 'live',
-        participants,
-        fixtures,
-        rules: 'Strict Points: Win = 2, Draw = 1, Loss = 0.',
-        champion: null
-      };
-
-      T_STATE.list.unshift(newTrn);
-      T_STATE.activeId = newTrn.id;
-      T_STATE.curView = 'fixtures';
-      saveState();
-      renderTournamentHub();
-      toast('🎉 Tournament Created & Published!');
     };
   }
 
@@ -10592,13 +11432,28 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!trn) return;
 
     if(result && result.rank && result.rank.length >= 2){
-      match.score1 = result.rank[0] === 0 ? 3 : 1;
-      match.score2 = result.rank[0] === 1 ? 3 : 1;
+      const isDraw = !!result.draw;
+      let s1 = 0, s2 = 0;
+      if(isDraw){
+        s1 = 1; s2 = 1;
+        match.winnerId = 'draw';
+      } else {
+        if(result.rank[0] === 0){
+          s1 = 3; s2 = 1;
+          match.winnerId = match.p1.id;
+        } else {
+          s1 = 1; s2 = 3;
+          match.winnerId = match.p2.id;
+        }
+      }
+      match.score1 = s1;
+      match.score2 = s2;
       match.status = 'completed';
-      match.winnerId = match.score1 > match.score2 ? match.p1.id : match.p2.id;
-      toast('🏆 Tournament Match #' + match.matchNum + ' Score Recorded: ' + match.score1 + ' - ' + match.score2);
-      window.ACTIVE_TOURNAMENT_MATCH = null;
+
+      checkAndAdvanceTournament(trn);
       saveState();
+      window.ACTIVE_TOURNAMENT_MATCH = null;
+      toast('🏆 Tournament Match #' + match.matchNum + ' Completed! ' + (match.winnerId === 'draw' ? 'Draw!' : 'Winner: ' + (match.winnerId === match.p1.id ? match.p1.name : match.p2.name)));
       renderTournamentHub();
     }
   };
@@ -10608,10 +11463,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // Bind to tab switch
   document.addEventListener('DOMContentLoaded', () => {
     const tTab = document.getElementById('tabT');
-    if(tTab) tTab.onclick = () => {
-      if(typeof showTab === 'function') showTab('T');
-      renderTournamentHub();
-    };
+    if(tTab){
+      tTab.onclick = () => {
+        if(typeof showTab === 'function') showTab('T');
+        renderTournamentHub();
+      };
+    }
   });
 
 })();
