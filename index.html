@@ -6314,7 +6314,7 @@ function onNewState(){
   if(GS&&GS.status==='lobby'&&lastLobbySid!==GS.sid){ lastLobbySid=GS.sid; const op=GS.players[0];
     if(op&&op.id!==myId()){ sysMsg(t('gOpened',{n:op.name,g:GAMES[GS.g].name})); if(curTab!=='G'){ const b=$('#gBadge'); if(b) b.hidden=false; } } }
   if(GS&&GS.status==='play'&&meIdx()>=0&&curTab!=='G' && !window.ACTIVE_TOURNAMENT_MATCH && !GS.isTournament){ showTab('G'); }
-  if(GS&&GS.status==='over'&&celeKey!==GS.sid+':'+GS.ver && !GS.isTournament && !window.ACTIVE_TOURNAMENT_MATCH){ celeKey=GS.sid+':'+GS.ver; setTimeout(showCele,900); }
+  if(GS&&GS.status==='over'&&celeKey!==GS.sid+':'+GS.ver && !GS.isTournament && !GS.wasTournament && !window.ACTIVE_TOURNAMENT_MATCH && (typeof curTab !== 'undefined' && curTab !== 'T')){ celeKey=GS.sid+':'+GS.ver; setTimeout(showCele,900); }
 }
 
 /* ---------- rendering ---------- */
@@ -6919,7 +6919,8 @@ function confetti(ms){
 function fanfare(){ [523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>{ try{ tone(f,.22); }catch(e){} },i*130)); }
 function showCele(){
   if(!GS||GS.status!=='over'||!GS.res) return;
-  if(GS.isTournament || window.ACTIVE_TOURNAMENT_MATCH) return; const m=$('#cele'), res=GS.res, g=GAMES[GS.g]; const w=res.rank[0];
+  if(GS.isTournament || GS.wasTournament || window.ACTIVE_TOURNAMENT_MATCH || (typeof curTab !== 'undefined' && curTab === 'T') || (typeof T_STATE !== 'undefined' && T_STATE && T_STATE.activeTournamentId)) return;
+  const m=$('#cele'), res=GS.res, g=GAMES[GS.g]; const w=res.rank[0];
   const iWon=!res.draw&&w.i===meIdx()&&meIdx()>=0;
   m.innerHTML=''; const card=h('div','mcard glass'); m.appendChild(card);
   card.appendChild(h('div','trophy',res.draw?'🤝':iWon?'🏆':'🎖️'));
@@ -6973,6 +6974,7 @@ window.initTournamentGameSession = function(gameId, matchPlayers, matchId, trnId
     sid: ++SID,
     local2P: false,
     isTournament: true,
+    wasTournament: true,
     tournamentMatchId: matchId,
     tournamentId: trnId,
     players: matchPlayers,
@@ -11931,6 +11933,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const rightControls = document.createElement('div');
     rightControls.style.cssText = 'display:flex;align-items:center;gap:8px';
 
+    const sndBtn = document.createElement('button');
+    sndBtn.className = 'gbtn';
+    sndBtn.style.cssText = 'padding:6px 10px;font-size:13px;border-radius:10px';
+    const updateSndIcon = () => {
+      const isMuted = !!window.SND_OFF;
+      sndBtn.innerHTML = isMuted ? '🔇' : '🔊';
+      sndBtn.title = isMuted ? 'Sound SFX Muted (Click to enable)' : 'Sound SFX Enabled (Click to mute)';
+    };
+    updateSndIcon();
+    sndBtn.onclick = () => {
+      if(window.Snd && typeof window.Snd.toggle === 'function'){
+        window.Snd.toggle('sfx');
+      } else {
+        window.SND_OFF = !window.SND_OFF;
+      }
+      updateSndIcon();
+      if(typeof toast === 'function') toast(window.SND_OFF ? '🔇 Sound SFX Muted' : '🔊 Sound SFX Enabled');
+    };
+    rightControls.appendChild(sndBtn);
+
     const rulesBtn = document.createElement('button');
     rulesBtn.className = 'gbtn';
     rulesBtn.title = 'Rules & Controls';
@@ -12086,7 +12108,11 @@ document.addEventListener('DOMContentLoaded', () => {
       checkAndAdvanceTournament(trn);
       saveState();
       window.ACTIVE_TOURNAMENT_MATCH = null;
-      if(typeof GS !== 'undefined' && GS) GS.isTournament = false;
+      const gsCur = typeof window.getGS === 'function' ? window.getGS() : (window.GS || null);
+      if(gsCur){ gsCur.isTournament = false; gsCur.wasTournament = true; }
+      if(typeof GS !== 'undefined' && GS){ GS.isTournament = false; GS.wasTournament = true; }
+      const celeEl = document.getElementById('cele');
+      if(celeEl){ celeEl.hidden = true; celeEl.innerHTML = ''; }
       const winnerName = match.winnerId === 'draw' ? 'Draw!' : 'Winner: ' + (match.winnerId === match.p1.id ? match.p1.name : match.p2.name);
       toast('🏆 Tournament Match #' + match.matchNum + ' Completed! ' + winnerName);
       
