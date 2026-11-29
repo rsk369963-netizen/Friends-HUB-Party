@@ -2779,7 +2779,7 @@ aside.chat.floating {
       <div class="chips">
         <span>🎞️ <span data-i="chipLocal"></span></span><span>📺 <span data-i="chipOtt"></span></span><span>💬 <span data-i="chipChat"></span></span><span>🔊 <span data-i="chipBoost"></span></span>
       </div>
-      <div class="ghl" id="heroGameHub" title="Create or join a room to access all 50+ games"><div class="ghi">🎮</div><div><b>GAME HUB <span class="gold" id="ghHero">· 50+ GAMES</span></b><small>🏎️ Racing · 🏏 Cricket · ⚽ Sports · 🕹️ Arcade · 🧩 Puzzle · 👥 1v1 → 5v5 Live Multiplayer</small></div></div>
+      <div class="ghl" id="heroGameHub" title="Create or join a room to access all games"><div class="ghi">🎮</div><div><b>GAME HUB <span class="gold" id="ghHero">· 90+ GAMES</span></b><small>🧠 Brain & Logic · 🏏 Cricket · ⚽ Sports · 🕹️ Arcade · 🧩 Puzzle · 👥 1v1 → 5v5 Live Multiplayer</small></div></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:18px">
         <button id="ctaBtn" class="primary cta" style="margin:0;padding:15px 28px;border-radius:18px;font-size:16px;box-shadow:0 10px 30px rgba(var(--ar),.45);cursor:pointer">🎬 <b><span data-i="getStarted"></span> (Create / Join Party Room)</b> ↓</button>
       </div>
@@ -6525,14 +6525,14 @@ function renderHub(box){
   // Category definitions map
   const GAME_CATS = {
     // 2-Player (1v1)
-    ttt:'2p', chess:'2p', c4:'2p', pong2p:'2p', rps:'2p', carrom:'2p', mathduel:'2p', drawingbat:'2p',
+    ttt:'2p', chess:'2p', c4:'2p', pong2p:'2p', rps:'2p', carrom:'2p', drawingbat:'2p',
     // Multiplayer (3+)
     ludo:'multi', snl:'multi', biz:'multi', quiz:'multi', type:'multi', mem:'multi', teamtrivia:'multi',
     // Brain & Logic
     memmaster:'brain', numdetect:'brain', logicbattle:'brain', pathunter:'brain', brainspeed:'brain',
     missnum:'brain', worddetect:'brain', seqchal:'brain', colormem:'brain', picpuzzle:'brain',
     oddone:'brain', quickcalc:'brain', codebreaker:'brain', shapematch:'brain', vismem:'brain',
-    riddlebat:'brain', mindmaze:'brain', brainreflex:'brain', ultiq:'brain', math:'brain',
+    riddlebat:'brain', mindmaze:'brain', brainreflex:'brain', ultiq:'brain', mathduel:'brain', math:'brain',
     letter:'brain', pic:'brain', simon:'brain', qadd:'brain', qmul:'brain', seq:'brain',
     prime:'brain', sq:'brain', big:'brain', oper:'brain', oddnum:'brain', percent:'brain',
     clock:'brain', unscramble:'brain',
@@ -6950,6 +6950,7 @@ function applyTheme(k){
 
 applyLang();
 gRender(); scoreRender();
+window.arcade=arcade; window.GAMES=GAMES; window.ORDER=ORDER; window.renderHub=renderHub; window.gRender=gRender;
 window.__ch={chLegal,chPlay}; window.__GAMES=GAMES; window.__gm={hostGame,gameTick,getGS:()=>GS,setGS:v=>{ GS=v; },getBoard:()=>BOARD};
 })();
 </script>
@@ -7975,7 +7976,10 @@ document.addEventListener('DOMContentLoaded', () => {
 <script id="mega40-games-engine-js">
 /* ==================== FRIENDS HUB PARTY — 40 BRAND NEW PLAYABLE GAMES ==================== */
 (function(){
-  if(typeof arcade !== 'function' || typeof GAMES === 'undefined') return;
+  const arcade = window.arcade || (typeof arcade === 'function' ? arcade : null);
+  const GAMES = window.GAMES || window.__GAMES || (typeof GAMES !== 'undefined' ? GAMES : null);
+  const ORDER = window.ORDER || (typeof ORDER !== 'undefined' ? ORDER : null);
+  if(!arcade || !GAMES || !ORDER) return;
 
   const RND = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
   const SHUFFLE = arr => { const a = arr.slice(); for(let i=a.length-1; i>0; i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -8207,7 +8211,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }, true);
 
   // 5. Brain Speed Test (brainspeed)
-  arcade('brainspeed', 'Brain Speed Test', '🏎️', '#f43f5e', '#8b5cf6', 'Stroop color match test: match text vs ink color', a => {
+  arcade('brainspeed', 'Brain Speed Test', '⚡', '#f43f5e', '#8b5cf6', 'Stroop color match test: match text vs ink color', a => {
     const b = a.box; b.innerHTML = ''; a.T = 30; a.s = 0;
     const COLORS = [
       { name: 'RED', color: '#ef4444' },
@@ -9804,6 +9808,13 @@ document.addEventListener('DOMContentLoaded', () => {
     nextQ();
   }, true);
 
+  const ghHeroEl = document.getElementById('ghHero');
+  if(ghHeroEl && ORDER) ghHeroEl.textContent = '· ' + ORDER.length + ' GAMES';
+  const gCountEl = document.querySelector('.ghcount');
+  if(gCountEl && ORDER) gCountEl.textContent = String(ORDER.length);
+  if(typeof window.renderHub === 'function' && document.getElementById('gbox')) {
+    window.renderHub(document.getElementById('gbox'));
+  }
 })();
 
 </script>
