@@ -6918,7 +6918,8 @@ function confetti(ms){
 }
 function fanfare(){ [523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>{ try{ tone(f,.22); }catch(e){} },i*130)); }
 function showCele(){
-  if(!GS||GS.status!=='over'||!GS.res) return; const m=$('#cele'), res=GS.res, g=GAMES[GS.g]; const w=res.rank[0];
+  if(!GS||GS.status!=='over'||!GS.res) return;
+  if(GS.isTournament || window.ACTIVE_TOURNAMENT_MATCH) return; const m=$('#cele'), res=GS.res, g=GAMES[GS.g]; const w=res.rank[0];
   const iWon=!res.draw&&w.i===meIdx()&&meIdx()>=0;
   m.innerHTML=''; const card=h('div','mcard glass'); m.appendChild(card);
   card.appendChild(h('div','trophy',res.draw?'🤝':iWon?'🏆':'🎖️'));
@@ -6962,6 +6963,8 @@ window.getGS = () => GS;
 window.setGS = v => { GS = v; window.GS = v; };
 window.GS = GS;
 window.doGameAct = doAct;
+window.endGame = endGame;
+window.leaveLocal = leaveLocal;
 window.initTournamentGameSession = function(gameId, matchPlayers, matchId, trnId, initialGameState){
   isHost = (typeof isHostAdmin === 'function' ? isHostAdmin() : (typeof isHost !== 'undefined' && isHost));
   GS = {
@@ -6978,7 +6981,7 @@ window.initTournamentGameSession = function(gameId, matchPlayers, matchId, trnId
     ver: 1,
     mode: 0,
     inv: {},
-    startAt: Date.now() + 400
+    startAt: Date.now() + 50
   };
   window.GS = GS;
   for(const k in botAt) delete botAt[k];
@@ -11647,9 +11650,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Determine current user
     const curUserName = getCurrentUserName().toLowerCase();
-    const curUserId = getCurrentUserId();
-    const p1IsMe = (m.p1.id === curUserId || (m.p1.name && m.p1.name.toLowerCase() === curUserName));
-    const p2IsMe = (m.p2.id === curUserId || (m.p2.name && m.p2.name.toLowerCase() === curUserName));
+    const curUserId = getCurrentUserId() || (typeof myId === 'function' ? myId() : 'me');
+    let p1IsMe = (m.p1.id === curUserId || (m.p1.name && m.p1.name.toLowerCase() === curUserName));
+    let p2IsMe = (m.p2.id === curUserId || (m.p2.name && m.p2.name.toLowerCase() === curUserName));
+
+    // Fallback: If host is running a match locally and neither player name exactly matched current username,
+    // but one of the slots is a human player (e.g. default 'Player 1'), assign Host to that human slot!
+    if(isHostAdmin() && !p1IsMe && !p2IsMe){
+      if(!m.p1.isBot){
+        p1IsMe = true;
+      } else if(!m.p2.isBot){
+        p2IsMe = true;
+      }
+    }
 
     const p1 = {
       id: m.p1.isBot ? (m.p1.id || 'bot_1') : (p1IsMe ? curUserId : (m.p1.id || 'p1')),
@@ -11733,7 +11746,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ver: 1,
         mode: 0,
         inv: {},
-        startAt: Date.now() + 400
+        startAt: Date.now() + 50
       };
       if(typeof window.setGS === 'function') window.setGS(window.GS);
     }
@@ -11759,10 +11772,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!curG || typeof curG.render !== 'function') return;
 
     const s = gs.s;
-    const curUid = getCurrentUserId();
-    const me = (typeof meIdx === 'function') ? meIdx() : (gs.players ? gs.players.findIndex(p => p.id === curUid) : -1);
+    const curUid = getCurrentUserId() || (typeof myId === 'function' ? myId() : 'me');
+    let me = (typeof meIdx === 'function') ? meIdx() : (gs.players ? gs.players.findIndex(p => p.id === curUid) : -1);
+    if(me === -1 && isHostAdmin() && gs.players){
+      if(gs.players[0] && !gs.players[0].bot) me = 0;
+      else if(gs.players[1] && !gs.players[1].bot) me = 1;
+    }
     const act = curG.actors ? curG.actors(s) : [];
     const wait = gs.status === 'play' && gs.startAt && Date.now() < gs.startAt;
+    if(wait) setTimeout(updateTournamentArenaView, Math.max(50, gs.startAt - Date.now() + 20));
     const is2p = gs.local2P;
     const canAct = gs.status === 'play' && (me >= 0 && act.includes(me)) && (curG.arc || !wait);
 
@@ -11946,7 +11964,9 @@ document.addEventListener('DOMContentLoaded', () => {
       forfeitBtn.innerHTML = '⏹ End Match';
       forfeitBtn.onclick = () => {
         if(confirm('Are you sure you want to end this match early?')){
-          endGame();
+          if(typeof window.endGame === 'function') window.endGame();
+          else if(typeof endGame === 'function') endGame();
+          else if(typeof gameSend === 'function') gameSend({ t: 'g_close' });
           T_STATE.curView = 'fixtures';
           renderTournamentHub();
         }
