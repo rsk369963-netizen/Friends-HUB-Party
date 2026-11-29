@@ -6314,7 +6314,7 @@ function onNewState(){
   if(GS&&GS.status==='lobby'&&lastLobbySid!==GS.sid){ lastLobbySid=GS.sid; const op=GS.players[0];
     if(op&&op.id!==myId()){ sysMsg(t('gOpened',{n:op.name,g:GAMES[GS.g].name})); if(curTab!=='G'){ const b=$('#gBadge'); if(b) b.hidden=false; } } }
   if(GS&&GS.status==='play'&&meIdx()>=0&&curTab!=='G' && !window.ACTIVE_TOURNAMENT_MATCH && !GS.isTournament){ showTab('G'); }
-  if(GS&&GS.status==='over'&&celeKey!==GS.sid+':'+GS.ver){ celeKey=GS.sid+':'+GS.ver; setTimeout(showCele,900); }
+  if(GS&&GS.status==='over'&&celeKey!==GS.sid+':'+GS.ver && !GS.isTournament && !window.ACTIVE_TOURNAMENT_MATCH){ celeKey=GS.sid+':'+GS.ver; setTimeout(showCele,900); }
 }
 
 /* ---------- rendering ---------- */
@@ -11964,11 +11964,15 @@ document.addEventListener('DOMContentLoaded', () => {
       forfeitBtn.innerHTML = '⏹ End Match';
       forfeitBtn.onclick = () => {
         if(confirm('Are you sure you want to end this match early?')){
-          if(typeof window.endGame === 'function') window.endGame();
-          else if(typeof endGame === 'function') endGame();
-          else if(typeof gameSend === 'function') gameSend({ t: 'g_close' });
+          if(typeof gameSend === 'function') gameSend({ t: 'g_close' });
+          m.status = 'upcoming';
+          window.ACTIVE_TOURNAMENT_MATCH = null;
+          const gs = typeof window.getGS === 'function' ? window.getGS() : (window.GS || null);
+          if(gs) gs.isTournament = false;
+          saveState();
           T_STATE.curView = 'fixtures';
           renderTournamentHub();
+          if(typeof toast === 'function') toast('Match #' + m.matchNum + ' ended.');
         }
       };
       rightControls.appendChild(forfeitBtn);
@@ -12066,7 +12070,8 @@ document.addEventListener('DOMContentLoaded', () => {
         s1 = 1; s2 = 1;
         match.winnerId = 'draw';
       } else {
-        if(result.rank[0] === 0){
+        const winnerIdx = (result.rank[0] && typeof result.rank[0] === 'object') ? result.rank[0].i : result.rank[0];
+        if(winnerIdx === 0){
           s1 = 2; s2 = 0;
           match.winnerId = match.p1.id;
         } else {
