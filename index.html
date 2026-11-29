@@ -9824,11 +9824,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <script id="tournament-engine-js">
 /* ==================== FRIENDS HUB PARTY — HOST-CONTROLLED AUTOMATIC TOURNAMENT SYSTEM ==================== */
+/* Fixed 10-Capacity Slot Engine & Custom Bot Player Configuration */
 (function(){
   'use strict';
 
   // Storage key bumped to v3 to guarantee zero legacy or hardcoded data
   const STORAGE_KEY = 'fwp-tournaments-v3';
+  const FIXED_TOURNAMENT_CAPACITY = 10;
+
   let T_STATE = {
     list: [],
     activeId: null,
@@ -10011,6 +10014,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Group Stage + Knockout Generator (Groups A & B -> Semi-Finals -> Grand Final)
+  // With 10 participants: Group A = 5, Group B = 5 -> 10 matches each + 4 knockout matches
   function generateGroupStageAndKnockout(participants, gameId){
     const groupA = [];
     const groupB = [];
@@ -10103,7 +10107,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const fixtures = [];
     let matchCounter = 1;
     const r1Matches = bracketSize / 2;
-    const roundName = r1Matches === 4 ? 'Quarter Final' : r1Matches === 2 ? 'Semi Final' : 'Final';
+    const roundName = r1Matches === 8 ? 'Round of 16' : (r1Matches === 4 ? 'Quarter Final' : (r1Matches === 2 ? 'Semi Final' : 'Final'));
 
     for(let i = 0; i < r1Matches; i++){
       const t1 = teams[i * 2];
@@ -10130,7 +10134,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentMatches = r1Matches / 2;
     let roundNum = 2;
     while(currentMatches >= 1){
-      const rName = currentMatches === 2 ? 'Semi Final' : 'Grand Final';
+      const rName = currentMatches === 4 ? 'Quarter Final' : (currentMatches === 2 ? 'Semi Final' : 'Grand Final');
       for(let j = 0; j < currentMatches; j++){
         fixtures.push({
           id: 'ko_r' + roundNum + '_' + (j + 1),
@@ -10165,6 +10169,7 @@ document.addEventListener('DOMContentLoaded', () => {
         color: p.color || '#3b82f6',
         avatar: p.avatar || (p.isBot ? '🤖' : '👤'),
         isBot: !!p.isBot,
+        botDiff: p.botDiff || 'medium',
         played: 0,
         won: 0,
         draw: 0,
@@ -10318,7 +10323,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Realistic AI Bot Simulation Engine
+  // Realistic AI Bot Simulation Engine with Strict Difficulty Rules
   function simulateBotMatch(trn, match){
     if(!isHostAdmin()){ toast('Only Host can run bot simulations'); return; }
     const p1 = match.p1;
@@ -10326,11 +10331,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const calcPoints = (p) => {
       if(p.isBot){
-        if(p.botDiff === 'hard') return Math.floor(Math.random() * 20) + 80; // 80-99
-        if(p.botDiff === 'medium') return Math.floor(Math.random() * 25) + 55; // 55-79
-        return Math.floor(Math.random() * 25) + 30; // 30-54
+        const diff = (p.botDiff || 'medium').toLowerCase();
+        if(diff === 'hard') return Math.floor(Math.random() * 20) + 78; // 78-97
+        if(diff === 'easy') return Math.floor(Math.random() * 25) + 25; // 25-49
+        return Math.floor(Math.random() * 25) + 50; // 50-74 (medium)
       }
-      return Math.floor(Math.random() * 35) + 50; // human range
+      return Math.floor(Math.random() * 35) + 55; // human range
     };
 
     let s1 = calcPoints(p1);
@@ -10347,7 +10353,9 @@ document.addEventListener('DOMContentLoaded', () => {
     checkAndAdvanceTournament(trn);
     saveState();
     renderTournamentHub();
-    toast('🤖 Match #' + match.matchNum + ' Simulated: ' + p1.name + ' (' + s1 + ') vs ' + p2.name + ' (' + s2 + ')');
+    const p1Label = p1.name + (p1.isBot ? ' 🤖[BOT]' : '');
+    const p2Label = p2.name + (p2.isBot ? ' 🤖[BOT]' : '');
+    toast('🤖 Match #' + match.matchNum + ' Simulated: ' + p1Label + ' (' + s1 + ') vs ' + p2Label + ' (' + s2 + ')');
   }
 
   // ==================== MAIN RENDER ENGINE ====================
@@ -10375,8 +10383,9 @@ document.addEventListener('DOMContentLoaded', () => {
       '<h2 style="font-size:20px;font-weight:800;margin:0">' + (trn ? trn.name : 'Tournament Management') + '</h2>' +
       (trn ? '<span class="pill" style="font-size:11px;background:' + (trn.status==='live'?'rgba(34,197,94,.2)':trn.status==='completed'?'rgba(245,158,11,.2)':'rgba(255,255,255,.1)') + ';color:' + (trn.status==='live'?'#34d399':trn.status==='completed'?'#f59e0b':'#fff') + '">' + trn.status.toUpperCase() + '</span>' : '') +
       (gInfo ? '<span class="pill" style="font-size:11px;background:rgba(99,102,241,.25);color:#a5b4fc;border:1px solid rgba(99,102,241,.4)">🔒 ' + gInfo.emoji + ' ' + gInfo.name + ' (Locked)</span>' : '') +
+      '<span class="pill" style="font-size:11px;background:rgba(236,72,153,.2);color:#f472b6;border:1px solid rgba(236,72,153,.35)">🎯 10 Slots</span>' +
       '</div>' +
-      '<p style="font-size:12.5px;color:var(--muted);margin:3px 0 0">' + (trn ? (trn.desc + ' · ' + formatName + ' · ' + (trn.matchFormat || '1v1')) : 'Host-controlled automated tournament system with genuine progression') + '</p>' +
+      '<p style="font-size:12.5px;color:var(--muted);margin:3px 0 0">' + (trn ? (trn.desc + ' · ' + formatName + ' · ' + (trn.matchFormat || '1v1')) : 'Host-controlled 10-slot automated tournament system with genuine progression') + '</p>' +
       '</div>' +
       '</div>' +
       '<div style="display:flex;align-items:center;gap:8px">' +
@@ -10411,7 +10420,7 @@ document.addEventListener('DOMContentLoaded', () => {
       { id: 'points', label: '📈 Standings & Groups', icon: '📈' },
       { id: 'bracket', label: '🌳 Knockout Bracket', icon: '🌳' },
       { id: 'champion', label: '👑 Champion & Podium', icon: '👑' },
-      { id: 'participants', label: '👥 Participants (' + (trn.participants ? trn.participants.length : 0) + ')', icon: '👥' },
+      { id: 'participants', label: '👥 Roster (10 Slots)', icon: '👥' },
       { id: 'list', label: '🏆 All Tournaments', icon: '🏆' },
       ...(adminMode ? [{ id: 'create', label: '➕ New Tournament', icon: '➕' }] : [])
     ];
@@ -10475,7 +10484,7 @@ document.addEventListener('DOMContentLoaded', () => {
       '<h2 style="font-size:22px;font-weight:900;margin:0 0 8px">No Tournaments Active</h2>' +
       '<p style="color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 24px">' +
       (adminMode ?
-        'As the Host, you can create a customized tournament with friends, teams, or AI bots. Choose your game, format, and let the automatic scheduler handle the rest!' :
+        'As the Host, you can create a customized 10-slot tournament with friends and AI bots. Set your real players count (1–10) and bots will fill the remaining slots!' :
         'No tournament is running right now. When the Host creates and starts a tournament, you will see the fixtures, matches, and standings right here!') +
       '</p>' +
       (adminMode ?
@@ -10499,13 +10508,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const totalMatches = trn.fixtures.length;
     const progressPct = totalMatches > 0 ? Math.round((completedMatches / totalMatches) * 100) : 0;
     const gInfo = getGameInfo(trn.gameId);
+    const realCount = trn.participants.filter(p => !p.isBot).length;
+    const botCount = trn.participants.filter(p => p.isBot).length;
 
     container.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px">' +
-      // Stat 1: Participants
+      // Stat 1: Fixed 10-Capacity Roster
       '<div class="glass" style="padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);text-align:center">' +
-      '<div style="font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:700">Participants</div>' +
-      '<div style="font-size:26px;font-weight:900;margin-top:4px;color:#60a5fa">' + trn.participants.length + '</div>' +
-      '<div style="font-size:11.5px;color:var(--soft)">' + (trn.type === 'team' ? 'Teams' : 'Players') + ' (' + (trn.matchFormat || '1v1') + ')</div>' +
+      '<div style="font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:700">Tournament Capacity</div>' +
+      '<div style="font-size:26px;font-weight:900;margin-top:4px;color:#60a5fa">10 / 10</div>' +
+      '<div style="font-size:11.5px;color:var(--soft)">' + realCount + ' Real · ' + botCount + ' AI Bots</div>' +
       '</div>' +
       // Stat 2: Matches
       '<div class="glass" style="padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);text-align:center">' +
@@ -10517,13 +10528,13 @@ document.addEventListener('DOMContentLoaded', () => {
       '<div class="glass" style="padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);text-align:center">' +
       '<div style="font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:700">Selected Game</div>' +
       '<div style="font-size:20px;font-weight:900;margin-top:6px;color:#facc15">' + gInfo.emoji + ' ' + gInfo.name + '</div>' +
-      '<div style="font-size:11px;color:var(--muted)">All fixtures locked to this game</div>' +
+      '<div style="font-size:11px;color:var(--muted)">Locked across all fixtures</div>' +
       '</div>' +
       // Stat 4: Official Status
       '<div class="glass" style="padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);text-align:center">' +
       '<div style="font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:700">Tournament Status</div>' +
       '<div style="font-size:22px;font-weight:900;margin-top:6px;color:' + (trn.status==='completed'?'#f59e0b':trn.status==='live'?'#34d399':'#94a3b8') + '">' + trn.status.toUpperCase() + '</div>' +
-      '<div style="font-size:11.5px;color:var(--soft)">' + (trn.champion ? ('👑 ' + trn.champion.name) : 'In Progress') + '</div>' +
+      '<div style="font-size:11.5px;color:var(--soft)">' + (trn.champion ? ('👑 ' + trn.champion.name + (trn.champion.isBot ? ' [BOT]' : '')) : 'In Progress') + '</div>' +
       '</div>' +
       '</div>' +
 
@@ -10577,14 +10588,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if(rBtn) rBtn.onclick = () => { trn.status = 'live'; saveState(); renderTournamentHub(); toast('▶️ Tournament resumed'); };
       const shBtn = container.querySelector('#ctrlShuffleBtn');
       if(shBtn) shBtn.onclick = () => {
-        if(confirm('Reshuffle all participants and regenerate fixtures?')){
+        if(confirm('Reshuffle all 10 participants and regenerate fixtures?')){
           trn.participants = shuffleParticipants(trn.participants);
           if(trn.format === 'group_knockout') trn.fixtures = generateGroupStageAndKnockout(trn.participants, trn.gameId);
           else if(trn.format === 'single_elim') trn.fixtures = generateKnockoutFixtures(trn.participants, trn.gameId);
           else trn.fixtures = generateRoundRobinFixtures(trn.participants, trn.gameId);
           saveState();
           renderTournamentHub();
-          toast('🎲 Participants reshuffled & fixtures regenerated!');
+          toast('🎲 10 Participants reshuffled & fixtures regenerated!');
         }
       };
       const resBtn = container.querySelector('#ctrlResetBtn');
@@ -10631,10 +10642,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const nextMatch = trn.fixtures.find(m => m.status === 'upcoming' && !m.p1.isTbd && !m.p2.isTbd) || trn.fixtures.find(m => m.status === 'live');
     const nextBox = container.querySelector('#nextMatchBox');
     if(nextMatch){
+      const p1Label = nextMatch.p1.name + (nextMatch.p1.isBot ? ' 🤖[BOT]' : '');
+      const p2Label = nextMatch.p2.name + (nextMatch.p2.isBot ? ' 🤖[BOT]' : '');
       nextBox.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:12px;background:rgba(255,255,255,.06)">' +
-        '<div style="display:flex;align-items:center;gap:8px"><b>' + nextMatch.p1.name + '</b></div>' +
+        '<div style="display:flex;align-items:center;gap:8px"><b>' + p1Label + '</b></div>' +
         '<div style="font-weight:900;font-size:16px;color:var(--gold)">VS</div>' +
-        '<div style="display:flex;align-items:center;gap:8px"><b>' + nextMatch.p2.name + '</b></div>' +
+        '<div style="display:flex;align-items:center;gap:8px"><b>' + p2Label + '</b></div>' +
         '</div>' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;color:var(--muted)">' +
         '<span>Match #' + nextMatch.matchNum + ' · ' + nextMatch.roundName + '</span>' +
@@ -10653,6 +10666,7 @@ document.addEventListener('DOMContentLoaded', () => {
         '<div style="display:flex;align-items:center;gap:8px">' +
         '<span>' + (i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉') + '</span>' +
         '<b>' + l.name + '</b>' +
+        (l.isBot ? '<span class="pill" style="font-size:9.5px;padding:2px 6px;background:rgba(139,92,246,.25);color:#c084fc">BOT · ' + (l.botDiff || 'MED').toUpperCase() + '</span>' : '') +
         '</div>' +
         '<div style="font-weight:800;color:var(--gold)">' + l.pts + ' pts (' + l.won + 'W)</div>' +
         '</div>'
@@ -10671,7 +10685,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     container.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px">' +
       '<div style="display:flex;align-items:center;gap:10px">' +
-      '<h3 style="font-size:16px;font-weight:800;margin:0">Official Fixture Schedule (' + trn.fixtures.length + ' Matches)</h3>' +
+      '<h3 style="font-size:16px;font-weight:800;margin:0">Official Fixture Schedule (' + trn.fixtures.length + ' Matches · 10 Slots)</h3>' +
       '<span class="pill" style="font-size:11px;background:rgba(99,102,241,.2);color:#a5b4fc">🔒 ' + trn.gameId.toUpperCase() + '</span>' +
       '</div>' +
       (adminMode ? '<button id="addSingleMatchBtn" class="gbtn" style="padding:6px 14px;border-radius:10px;font-size:12.5px">+ Add Manual Match</button>' : '') +
@@ -10695,6 +10709,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const p2Won = isDone && m.winnerId === m.p2.id;
       const isDraw = isDone && m.winnerId === 'draw';
 
+      const p1BotBadge = m.p1.isBot ? '<span class="pill" style="font-size:9.5px;padding:2px 6px;background:rgba(139,92,246,.25);color:#c084fc;border:1px solid rgba(139,92,246,.4)">BOT · ' + (m.p1.botDiff || 'MED').toUpperCase() + '</span>' : '';
+      const p2BotBadge = m.p2.isBot ? '<span class="pill" style="font-size:9.5px;padding:2px 6px;background:rgba(139,92,246,.25);color:#c084fc;border:1px solid rgba(139,92,246,.4)">BOT · ' + (m.p2.botDiff || 'MED').toUpperCase() + '</span>' : '';
+
       card.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--muted)">' +
         '<span>Match #' + m.matchNum + ' · <b>' + m.roundName + '</b></span>' +
         '<span style="color:' + (isLive ? '#f59e0b' : isDone ? '#34d399' : '#94a3b8') + ';font-weight:700">● ' + m.status.toUpperCase() + '</span>' +
@@ -10702,16 +10719,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0">' +
         // P1
-        '<div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;flex:1">' +
+        '<div style="display:flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;flex:1;flex-wrap:wrap">' +
         '<span style="font-size:16px">' + (m.p1.avatar || (m.p1.isBot ? '🤖' : '👤')) + '</span>' +
         '<span style="' + (p1Won ? 'color:var(--gold);font-weight:800' : (m.p1.isTbd ? 'color:var(--muted)' : '')) + '">' + m.p1.name + '</span>' +
+        p1BotBadge +
         '</div>' +
         // Score box
         '<div style="font-size:18px;font-weight:900;padding:4px 14px;border-radius:8px;background:rgba(255,255,255,.08);margin:0 8px;min-width:60px;text-align:center">' +
         (isDone ? (m.score1 + ' - ' + m.score2) : (isLive ? 'LIVE' : 'VS')) +
         '</div>' +
         // P2
-        '<div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;flex:1;justify-content:flex-end">' +
+        '<div style="display:flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;flex:1;justify-content:flex-end;flex-wrap:wrap">' +
+        p2BotBadge +
         '<span style="' + (p2Won ? 'color:var(--gold);font-weight:800' : (m.p2.isTbd ? 'color:var(--muted)' : '')) + '">' + m.p2.name + '</span>' +
         '<span style="font-size:16px">' + (m.p2.avatar || (m.p2.isBot ? '🤖' : '👤')) + '</span>' +
         '</div>' +
@@ -10719,7 +10738,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         '<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);border-top:1px solid rgba(255,255,255,.07);padding-top:8px">' +
         '<span>🎮 ' + trn.gameId.toUpperCase() + ' (Locked)</span>' +
-        (isDone ? '<span style="color:' + (isDraw ? '#f59e0b' : 'var(--gold)') + ';font-weight:700">' + (isDraw ? '🤝 Draw (1 pt each)' : '🏆 ' + (p1Won ? m.p1.name : m.p2.name) + ' (2 pts)') + '</span>' : '') +
+        (isDone ? '<span style="color:' + (isDraw ? '#f59e0b' : 'var(--gold)') + ';font-weight:700">' +
+          (isDraw ? '🤝 Draw (1 pt each)' : '🏆 ' + (p1Won ? (m.p1.name + (m.p1.isBot ? ' 🤖[BOT]' : '')) : (m.p2.name + (m.p2.isBot ? ' 🤖[BOT]' : ''))) + ' (2 pts)') +
+          '</span>' : '') +
         '</div>' +
 
         // Action Buttons
@@ -10783,7 +10804,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     container.innerHTML = '<div style="margin-bottom:14px">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
-      '<h3 style="font-size:16px;font-weight:800;margin:0">Official Standings &amp; Points Table</h3>' +
+      '<h3 style="font-size:16px;font-weight:800;margin:0">Official Standings &amp; Points Table (10 Slots)</h3>' +
       '<span class="pill" style="font-size:11px;background:rgba(59,130,246,.2);color:#60a5fa">STRICT SCORING: WIN = 2 PTS · DRAW = 1 PT · LOSS = 0 PTS</span>' +
       '</div>' +
       '</div>' +
@@ -10804,7 +10825,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const renderSingleTable = (title, standings, qualifyCount) => {
         let html = '<div style="margin-bottom:24px">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">' +
-          '<h4 style="font-size:15px;font-weight:800;margin:0">' + title + '</h4>' +
+          '<h4 style="font-size:15px;font-weight:800;margin:0">' + title + ' (' + standings.length + ' Participants)</h4>' +
           '<span class="pill" style="font-size:10.5px;background:rgba(34,197,94,.18);color:#34d399">Top ' + qualifyCount + ' Advance to Semi-Finals</span>' +
           '</div>' +
           '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:16px;border:1px solid rgba(255,255,255,.1)">' +
@@ -10827,7 +10848,7 @@ document.addEventListener('DOMContentLoaded', () => {
             '<td style="padding:10px 14px;text-align:left;display:flex;align-items:center;gap:8px">' +
             '<span>' + (s.avatar || (s.isBot ? '🤖' : '👤')) + '</span>' +
             '<b>' + s.name + '</b>' +
-            (s.isBot ? '<span class="pill" style="font-size:9.5px;padding:2px 6px">BOT</span>' : '') +
+            (s.isBot ? '<span class="pill" style="font-size:9.5px;padding:2px 6px;background:rgba(139,92,246,.25);color:#c084fc;border:1px solid rgba(139,92,246,.4)">BOT · ' + (s.botDiff || 'MED').toUpperCase() + '</span>' : '') +
             '</td>' +
             '<td style="padding:10px 8px">' + s.played + '</td>' +
             '<td style="padding:10px 8px;color:#34d399;font-weight:700">' + s.won + '</td>' +
@@ -10866,7 +10887,7 @@ document.addEventListener('DOMContentLoaded', () => {
           '<td style="padding:10px 14px;text-align:left;display:flex;align-items:center;gap:8px">' +
           '<span>' + (s.avatar || (s.isBot ? '🤖' : '👤')) + '</span>' +
           '<b>' + s.name + '</b>' +
-          (s.isBot ? '<span class="pill" style="font-size:9.5px;padding:2px 6px">BOT</span>' : '') +
+          (s.isBot ? '<span class="pill" style="font-size:9.5px;padding:2px 6px;background:rgba(139,92,246,.25);color:#c084fc;border:1px solid rgba(139,92,246,.4)">BOT · ' + (s.botDiff || 'MED').toUpperCase() + '</span>' : '') +
           '</td>' +
           '<td style="padding:10px 10px">' + s.played + '</td>' +
           '<td style="padding:10px 10px;color:#34d399;font-weight:700">' + s.won + '</td>' +
@@ -10916,12 +10937,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const p1Won = m.status === 'completed' && m.winnerId === m.p1.id;
         const p2Won = m.status === 'completed' && m.winnerId === m.p2.id;
 
+        const p1NameStr = m.p1.name + (m.p1.isBot ? ' 🤖' : '');
+        const p2NameStr = m.p2.name + (m.p2.isBot ? ' 🤖' : '');
+
         bCard.innerHTML = '<div style="display:flex;justify-content:space-between;padding:4px 0;' + (p1Won ? 'color:var(--gold);font-weight:800' : (m.p1.isTbd ? 'color:var(--muted)' : '')) + '">' +
-          '<span>' + (p1Won ? '👑 ' : '') + m.p1.name + '</span><b>' + (m.score1 ?? '-') + '</b>' +
+          '<span>' + (p1Won ? '👑 ' : '') + p1NameStr + '</span><b>' + (m.score1 ?? '-') + '</b>' +
           '</div>' +
           '<div style="height:1px;background:rgba(255,255,255,.1);margin:4px 0"></div>' +
           '<div style="display:flex;justify-content:space-between;padding:4px 0;' + (p2Won ? 'color:var(--gold);font-weight:800' : (m.p2.isTbd ? 'color:var(--muted)' : '')) + '">' +
-          '<span>' + (p2Won ? '👑 ' : '') + m.p2.name + '</span><b>' + (m.score2 ?? '-') + '</b>' +
+          '<span>' + (p2Won ? '👑 ' : '') + p2NameStr + '</span><b>' + (m.score2 ?? '-') + '</b>' +
           '</div>' +
           (m.status === 'completed' ? '<div style="font-size:10.5px;color:#34d399;text-align:center;margin-top:4px">✓ COMPLETED</div>' : (m.status === 'live' ? '<div style="font-size:10.5px;color:#f59e0b;text-align:center;margin-top:4px">● LIVE</div>' : ''));
 
@@ -10942,7 +10966,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     container.innerHTML = '<div class="glass" style="text-align:center;padding:32px 20px;border-radius:24px;background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(236,72,153,.18));border:1px solid rgba(245,158,11,.4);margin-bottom:24px">' +
       '<div style="font-size:52px;animation:chatFloatUp 2s infinite alternate">👑</div>' +
-      '<h2 style="font-size:26px;font-weight:900;margin:8px 0;color:var(--gold)">' + (champion ? champion.name : 'Championship In Progress') + '</h2>' +
+      '<h2 style="font-size:26px;font-weight:900;margin:8px 0;color:var(--gold)">' + (champion ? (champion.name + (champion.isBot ? ' 🤖[BOT]' : '')) : 'Championship In Progress') + '</h2>' +
       '<p style="font-size:14px;color:var(--soft);margin:0">' + (champion ? ('Official Champion of ' + trn.name) : 'Play through scheduled matches to declare the official winner!') + '</p>' +
       '</div>' +
 
@@ -10951,7 +10975,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // 2nd Place
       (second ?
         '<div style="text-align:center;width:100px">' +
-        '<div style="font-size:22px">🥈</div><b style="font-size:13px">' + second.name + '</b>' +
+        '<div style="font-size:22px">🥈</div><b style="font-size:13px">' + second.name + (second.isBot ? ' 🤖' : '') + '</b>' +
         '<div style="height:100px;background:linear-gradient(180deg,#94a3b8,#475569);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;font-weight:900;font-size:20px;color:#fff">2<br><small style="font-size:11px">Runner-up</small></div>' +
         '</div>' :
         '<div style="text-align:center;width:100px;opacity:.4"><div style="font-size:22px">🥈</div><div style="height:100px;background:rgba(255,255,255,.06);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;color:#fff">2</div></div>') +
@@ -10959,7 +10983,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // 1st Place (Center & Highest)
       (champion ?
         '<div style="text-align:center;width:120px">' +
-        '<div style="font-size:30px">👑</div><b style="font-size:14px;color:var(--gold)">' + champion.name + '</b>' +
+        '<div style="font-size:30px">👑</div><b style="font-size:14px;color:var(--gold)">' + champion.name + (champion.isBot ? ' 🤖' : '') + '</b>' +
         '<div style="height:140px;background:linear-gradient(180deg,#f59e0b,#b45309);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;font-weight:900;font-size:24px;color:#fff;box-shadow:0 0 30px rgba(245,158,11,.5)">1<br><small style="font-size:12px">CHAMPION</small></div>' +
         '</div>' :
         '<div style="text-align:center;width:120px;opacity:.4"><div style="font-size:30px">👑</div><div style="height:140px;background:rgba(255,255,255,.08);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;color:#fff">1</div></div>') +
@@ -10967,22 +10991,26 @@ document.addEventListener('DOMContentLoaded', () => {
       // 3rd Place
       (third ?
         '<div style="text-align:center;width:100px">' +
-        '<div style="font-size:22px">🥉</div><b style="font-size:13px">' + third.name + '</b>' +
+        '<div style="font-size:22px">🥉</div><b style="font-size:13px">' + third.name + (third.isBot ? ' 🤖' : '') + '</b>' +
         '<div style="height:75px;background:linear-gradient(180deg,#d97706,#78350f);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;font-weight:900;font-size:20px;color:#fff">3<br><small style="font-size:11px">3rd Place</small></div>' +
         '</div>' :
         '<div style="text-align:center;width:100px;opacity:.4"><div style="font-size:22px">🥉</div><div style="height:75px;background:rgba(255,255,255,.05);border-radius:14px 14px 0 0;margin-top:6px;display:grid;place-items:center;color:#fff">3</div></div>') +
       '</div>';
   }
 
-  // --- VIEW: PARTICIPANTS & TEAMS ---
+  // --- VIEW: PARTICIPANTS & TEAMS (10 Slots Roster) ---
   function renderParticipantsView(container, trn, adminMode){
+    const realCount = trn.participants.filter(p => !p.isBot).length;
+    const botCount = trn.participants.filter(p => p.isBot).length;
+
     container.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px">' +
-      '<h3 style="font-size:16px;font-weight:800;margin:0">Tournament Participants (' + trn.participants.length + ')</h3>' +
+      '<div>' +
+      '<h3 style="font-size:16px;font-weight:800;margin:0">Tournament Roster (10 / 10 Fixed Capacity)</h3>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:2px">' + realCount + ' Real Players · ' + botCount + ' AI Bots</div>' +
+      '</div>' +
       (adminMode ?
         '<div style="display:flex;gap:8px">' +
         '<button id="importRoomPlayersBtn" class="primary" style="padding:6px 12px;border-radius:8px;font-size:12px">📥 Import Online Room Players</button>' +
-        '<button id="addBotBtn" class="gbtn" style="padding:6px 12px;border-radius:8px;font-size:12px">🤖 Add AI Bot</button>' +
-        '<button id="addPlayerBtn" class="gbtn" style="padding:6px 12px;border-radius:8px;font-size:12px">+ Add Participant</button>' +
         '</div>' : '') +
       '</div>' +
       '<div id="partGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px"></div>';
@@ -10992,27 +11020,48 @@ document.addEventListener('DOMContentLoaded', () => {
     trn.participants.forEach((p, idx) => {
       const card = document.createElement('div');
       card.className = 'glass';
-      card.style.cssText = 'padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:space-between';
+      card.style.cssText = 'padding:14px;border-radius:14px;border:1px solid ' + (p.isBot ? 'rgba(139,92,246,.3)' : 'rgba(59,130,246,.3)') + ';display:flex;align-items:center;justify-content:space-between';
+
+      const typeBadge = p.isBot ?
+        '<span class="pill" style="font-size:10px;background:rgba(139,92,246,.25);color:#c084fc;border:1px solid rgba(139,92,246,.4)">🤖 BOT · ' + (p.botDiff || 'MED').toUpperCase() + '</span>' :
+        '<span class="pill" style="font-size:10px;background:rgba(59,130,246,.2);color:#60a5fa;border:1px solid rgba(59,130,246,.35)">👤 REAL PLAYER</span>';
 
       card.innerHTML = '<div style="display:flex;align-items:center;gap:10px">' +
-        '<span style="font-size:24px">' + (p.avatar || (p.isBot ? '🤖' : '👤')) + '</span>' +
+        '<span style="font-size:26px">' + (p.avatar || (p.isBot ? '🤖' : '👤')) + '</span>' +
         '<div>' +
+        '<div style="display:flex;align-items:center;gap:6px">' +
         '<b style="font-size:14px">' + p.name + '</b>' +
-        '<div style="font-size:11.5px;color:var(--muted)">' + (p.isBot ? ('AI Bot · ' + (p.botDiff || 'medium').toUpperCase()) : ('Participant #' + (idx + 1))) + '</div>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:6px;margin-top:3px">' +
+        '<span style="font-size:11px;color:var(--muted)">Slot #' + (idx + 1) + '</span>' +
+        typeBadge +
         '</div>' +
         '</div>' +
-        (adminMode && trn.participants.length > 2 ? '<button class="gbtn del-p-btn" style="padding:4px 8px;border-radius:6px;font-size:11px;color:#ef4444">Remove</button>' : '');
+        '</div>' +
+        (adminMode ? '<button class="gbtn toggle-type-btn" style="padding:5px 8px;border-radius:6px;font-size:11px" title="Toggle between Real Player and Bot">' + (p.isBot ? 'Make Real' : 'Make Bot') + '</button>' : '');
 
-      if(adminMode && trn.participants.length > 2){
-        card.querySelector('.del-p-btn').onclick = () => {
-          if(confirm('Remove ' + p.name + ' from tournament?')){
-            trn.participants = trn.participants.filter(x => x.id !== p.id);
-            if(trn.format === 'group_knockout') trn.fixtures = generateGroupStageAndKnockout(trn.participants, trn.gameId);
-            else if(trn.format === 'single_elim') trn.fixtures = generateKnockoutFixtures(trn.participants, trn.gameId);
-            else trn.fixtures = generateRoundRobinFixtures(trn.participants, trn.gameId);
+      if(adminMode){
+        card.querySelector('.toggle-type-btn').onclick = () => {
+          if(p.isBot){
+            const newName = prompt('Enter real player name for Slot #' + (idx + 1) + ':', 'Player ' + (idx + 1));
+            if(newName && newName.trim()){
+              p.isBot = false;
+              p.name = newName.trim();
+              p.avatar = '👤';
+              p.botDiff = null;
+              saveState();
+              renderTournamentHub();
+              toast('Slot #' + (idx + 1) + ' converted to Real Player: ' + p.name);
+            }
+          } else {
+            const diff = prompt('Select bot difficulty (easy, medium, hard):', 'medium');
+            p.isBot = true;
+            p.name = 'Bot ' + String.fromCharCode(65 + idx);
+            p.avatar = '🤖';
+            p.botDiff = (diff && ['easy','medium','hard'].includes(diff.toLowerCase())) ? diff.toLowerCase() : 'medium';
             saveState();
             renderTournamentHub();
-            toast('Participant removed');
+            toast('Slot #' + (idx + 1) + ' converted to AI Bot: ' + p.name);
           }
         };
       }
@@ -11026,72 +11075,23 @@ document.addEventListener('DOMContentLoaded', () => {
         let addedCount = 0;
         if(typeof roster !== 'undefined' && Array.isArray(roster) && roster.length > 0){
           roster.forEach(r => {
-            if(!trn.participants.some(p => p.id === r.id || p.name.toLowerCase() === r.name.toLowerCase())){
-              trn.participants.push({
-                id: r.id,
-                name: r.name || 'Friend',
-                avatar: r.av || '🙂',
-                color: '#3b82f6',
-                isBot: false
-              });
+            const botSlot = trn.participants.find(p => p.isBot && !trn.participants.some(x => !x.isBot && x.name.toLowerCase() === r.name.toLowerCase()));
+            if(botSlot){
+              botSlot.id = r.id;
+              botSlot.name = r.name || 'Friend';
+              botSlot.avatar = r.av || '🙂';
+              botSlot.isBot = false;
+              botSlot.botDiff = null;
               addedCount++;
             }
           });
         }
         if(addedCount > 0){
-          if(trn.format === 'group_knockout') trn.fixtures = generateGroupStageAndKnockout(trn.participants, trn.gameId);
-          else if(trn.format === 'single_elim') trn.fixtures = generateKnockoutFixtures(trn.participants, trn.gameId);
-          else trn.fixtures = generateRoundRobinFixtures(trn.participants, trn.gameId);
           saveState();
           renderTournamentHub();
-          toast('📥 Imported ' + addedCount + ' online room players!');
+          toast('📥 Imported ' + addedCount + ' online room players into available slots!');
         } else {
-          toast('No new room players to import.');
-        }
-      };
-
-      // Add AI Bot
-      container.querySelector('#addBotBtn').onclick = () => {
-        const botNum = trn.participants.filter(p => p.isBot).length + 1;
-        const diffs = ['easy', 'medium', 'hard'];
-        const chosenDiff = diffs[(botNum - 1) % diffs.length];
-        const botName = 'Bot ' + String.fromCharCode(64 + botNum) + ' (' + chosenDiff.toUpperCase() + ')';
-
-        trn.participants.push({
-          id: 'bot_' + Date.now() + '_' + botNum,
-          name: botName,
-          avatar: '🤖',
-          color: '#10b981',
-          isBot: true,
-          botDiff: chosenDiff
-        });
-
-        if(trn.format === 'group_knockout') trn.fixtures = generateGroupStageAndKnockout(trn.participants, trn.gameId);
-        else if(trn.format === 'single_elim') trn.fixtures = generateKnockoutFixtures(trn.participants, trn.gameId);
-        else trn.fixtures = generateRoundRobinFixtures(trn.participants, trn.gameId);
-
-        saveState();
-        renderTournamentHub();
-        toast('🤖 Added AI Bot: ' + botName);
-      };
-
-      // Add Custom Participant
-      container.querySelector('#addPlayerBtn').onclick = () => {
-        const name = prompt('Enter participant / team name:');
-        if(name && name.trim()){
-          trn.participants.push({
-            id: 'p_' + Date.now(),
-            name: name.trim(),
-            avatar: '👤',
-            color: '#3b82f6',
-            isBot: false
-          });
-          if(trn.format === 'group_knockout') trn.fixtures = generateGroupStageAndKnockout(trn.participants, trn.gameId);
-          else if(trn.format === 'single_elim') trn.fixtures = generateKnockoutFixtures(trn.participants, trn.gameId);
-          else trn.fixtures = generateRoundRobinFixtures(trn.participants, trn.gameId);
-          saveState();
-          renderTournamentHub();
-          toast('✅ Added: ' + name.trim());
+          toast('No new room players to import into bot slots.');
         }
       };
     }
@@ -11101,7 +11101,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderTournamentsListView(container, adminMode){
     container.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">' +
       '<h3 style="font-size:16px;font-weight:800;margin:0">Tournaments Repository (' + T_STATE.list.length + ')</h3>' +
-      (adminMode ? '<button id="repoNewTrnBtn" class="primary" style="padding:6px 14px;border-radius:10px;font-size:12.5px">+ Create New</button>' : '') +
+      (adminMode ? '<button id="repoNewTrnBtn" class="primary" style="padding:6px 14px;border-radius:10px;font-size:12.5px">+ Create New (10 Slots)</button>' : '') +
       '</div>' +
       '<div id="trnRepoList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px"></div>';
 
@@ -11121,7 +11121,7 @@ document.addEventListener('DOMContentLoaded', () => {
       card.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between">' +
         '<div style="display:flex;align-items:center;gap:10px">' +
         '<span style="font-size:28px">' + t.banner + '</span>' +
-        '<div><b style="font-size:15px">' + t.name + '</b><div style="font-size:12px;color:var(--muted)">' + (t.participants.length) + ' Participants · ' + t.format.replace('_',' ').toUpperCase() + '</div></div>' +
+        '<div><b style="font-size:15px">' + t.name + '</b><div style="font-size:12px;color:var(--muted)">10 Slots · ' + t.format.replace('_',' ').toUpperCase() + '</div></div>' +
         '</div>' +
         '<span class="pill" style="font-size:11px">' + t.status.toUpperCase() + '</span>' +
         '</div>' +
@@ -11155,17 +11155,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // --- VIEW: 6-STEP HOST CREATION WIZARD ---
+  // --- VIEW: 6-STEP HOST CREATION WIZARD WITH FIXED 10-CAPACITY ENGINE ---
   function renderCreateTournamentView(container){
     const games = getAuthorizedGameList();
     const gameOptions = games.map(g => '<option value="' + g.id + '">' + g.emoji + ' ' + g.name + ' (' + g.cat + ')</option>').join('');
 
-    container.innerHTML = '<div class="glass" style="max-width:620px;margin:auto;padding:26px;border-radius:24px;border:1px solid rgba(255,255,255,.15);box-shadow:0 12px 40px rgba(0,0,0,.35)">' +
+    container.innerHTML = '<div class="glass" style="max-width:680px;margin:auto;padding:26px;border-radius:24px;border:1px solid rgba(255,255,255,.15);box-shadow:0 12px 40px rgba(0,0,0,.35)">' +
       '<div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">' +
       '<span style="font-size:32px">👑</span>' +
       '<div>' +
       '<h3 style="font-size:18px;font-weight:900;margin:0">Create Host-Controlled Tournament</h3>' +
-      '<p style="font-size:12px;color:var(--muted);margin:2px 0 0">Configure settings, participants, bots, and lock single game</p>' +
+      '<p style="font-size:12px;color:var(--muted);margin:2px 0 0">Fixed 10-Capacity Tournament with Custom Real Players &amp; AI Bots</p>' +
       '</div>' +
       '</div>' +
 
@@ -11190,7 +11190,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Step 2: Locked Game Selection
       '<div style="padding:14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)">' +
       '<div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:8px">STEP 2: LOCKED GAME SELECTION (EXACTLY ONE GAME)</div>' +
-      '<label style="font-size:12px;color:var(--muted)">Select Authorized Game (Locked for the entire tournament)</label>' +
+      '<label style="font-size:12px;color:var(--muted)">Select Authorized Game (Locked for all 10 tournament slots)</label>' +
       '<select id="crTrnGame" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' + gameOptions + '</select>' +
       '</div>' +
 
@@ -11203,46 +11203,163 @@ document.addEventListener('DOMContentLoaded', () => {
       '</select>' +
       '</div>' +
 
-      // Step 4: Participants & AI Bots
-      '<div style="padding:14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)">' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">' +
-      '<div style="font-size:12px;font-weight:800;color:var(--gold)">STEP 4: DYNAMIC PARTICIPANTS &amp; BOTS</div>' +
-      '<button id="crImportRoomBtn" type="button" class="gbtn" style="font-size:11px;padding:4px 8px;border-radius:6px">📥 Import Online Room</button>' +
+      // Step 4: Fixed 10-Capacity Slot & Custom Bot Configuration Engine
+      '<div style="padding:16px;border-radius:14px;background:linear-gradient(135deg,rgba(59,130,246,.08),rgba(139,92,246,.08));border:1px solid rgba(139,92,246,.35)">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">' +
+      '<div style="font-size:12.5px;font-weight:900;color:var(--gold);display:flex;align-items:center;gap:6px">' +
+      '<span>🎯 STEP 4: FIXED 10-CAPACITY ALLOCATION &amp; BOT SYSTEM</span>' +
       '</div>' +
-      '<label style="font-size:12px;color:var(--muted)">Participant Names (Comma separated, zero hardcoded values)</label>' +
-      '<textarea id="crTrnParticipants" rows="3" placeholder="Enter custom names, e.g. Alex, Jordan, Taylor, Sam..." style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"></textarea>' +
-      '<div style="display:flex;align-items:center;gap:12px;margin-top:8px">' +
-      '<label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px">' +
-      '<input type="checkbox" id="crAddBotsCheck"> Include AI Bots' +
-      '</label>' +
-      '<select id="crBotCount" style="padding:6px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);font-size:12px">' +
-      '<option value="2">2 AI Bots</option>' +
-      '<option value="4">4 AI Bots</option>' +
+      '<span class="pill" style="font-size:11px;background:rgba(236,72,153,.2);color:#f472b6;border:1px solid rgba(236,72,153,.4)">Total Slots = Exactly 10</span>' +
+      '</div>' +
+
+      // 10-Slot Visual Tracker Bar
+      '<div id="slotTrackerBar" style="display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-bottom:12px"></div>' +
+
+      // Real Player Count Dropdown (1 to 10)
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">' +
+      '<div>' +
+      '<label style="font-size:12px;font-weight:700;color:#60a5fa">Real Player Slots (1 to 10)</label>' +
+      '<select id="crRealPlayerCount" style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(59,130,246,.4);margin-top:4px;font-weight:700">' +
+      '<option value="10">10 Real Players (0 Bots)</option>' +
+      '<option value="9">9 Real Players (1 Bot)</option>' +
+      '<option value="8">8 Real Players (2 Bots)</option>' +
+      '<option value="7">7 Real Players (3 Bots)</option>' +
+      '<option value="6" selected>6 Real Players (4 Bots)</option>' +
+      '<option value="5">5 Real Players (5 Bots)</option>' +
+      '<option value="4">4 Real Players (6 Bots)</option>' +
+      '<option value="3">3 Real Players (7 Bots)</option>' +
+      '<option value="2">2 Real Players (8 Bots)</option>' +
+      '<option value="1">1 Real Player (9 Bots)</option>' +
       '</select>' +
       '</div>' +
+
+      '<div>' +
+      '<label style="font-size:12px;font-weight:700;color:#c084fc">Bot Slots (Calculated: 10 - Real)</label>' +
+      '<div id="crBotCountCalc" style="width:100%;padding:10px;border-radius:10px;background:rgba(139,92,246,.15);color:#c084fc;border:1px solid rgba(139,92,246,.35);margin-top:4px;font-weight:900;text-align:center">4 AI Bots</div>' +
+      '</div>' +
+      '</div>' +
+
+      // Bot Controls: Enable toggle & Difficulty selector
+      '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);margin-bottom:12px;flex-wrap:wrap;gap:8px">' +
+      '<label style="font-size:12px;color:#fff;display:flex;align-items:center;gap:8px;font-weight:700">' +
+      '<input type="checkbox" id="crAddBotsCheck" checked style="width:16px;height:16px"> Enable AI Bots to fill remaining slots' +
+      '</label>' +
+      '<div style="display:flex;align-items:center;gap:6px">' +
+      '<span style="font-size:12px;color:var(--muted)">Bot Difficulty:</span>' +
+      '<select id="crBotDifficulty" style="padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);font-size:12px;font-weight:700">' +
+      '<option value="medium" selected>🥈 Medium (Challenger)</option>' +
+      '<option value="easy">🥉 Easy (Casual)</option>' +
+      '<option value="hard">🥇 Hard (Grandmaster)</option>' +
+      '<option value="mixed">🔀 Dynamic Mixed (Easy/Med/Hard)</option>' +
+      '</select>' +
+      '</div>' +
+      '</div>' +
+
+      // Real Player Names Textarea
+      '<div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">' +
+      '<label id="realNamesLabel" style="font-size:12px;color:var(--muted)">Real Player Names (Comma separated · 6 names required)</label>' +
+      '<button id="crImportRoomBtn" type="button" class="gbtn" style="font-size:11px;padding:3px 8px;border-radius:6px">📥 Import Online Room</button>' +
+      '</div>' +
+      '<textarea id="crTrnParticipants" rows="2" placeholder="e.g. Alex, Jordan, Morgan, Taylor, Sam, Chris..." style="width:100%;padding:10px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:2px"></textarea>' +
+      '</div>' +
+
+      // Live 10-Slot Summary & Validation Box
+      '<div id="rosterSummaryCard" style="margin-top:12px;padding:12px;border-radius:10px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.1);font-size:12px"></div>' +
       '</div>' +
 
       // Step 5 & 6: Action Buttons
       '<div style="display:flex;gap:10px;margin-top:10px">' +
       '<button id="crCancelBtn" class="gbtn" style="flex:1;padding:12px;border-radius:12px;font-size:14px">Cancel</button>' +
-      '<button id="crSubmitBtn" class="primary" style="flex:2;padding:12px;border-radius:12px;font-size:15px;font-weight:800">🚀 Shuffle, Generate &amp; Start Tournament</button>' +
+      '<button id="crSubmitBtn" class="primary" style="flex:2;padding:12px;border-radius:12px;font-size:15px;font-weight:800">🚀 Confirm 10 Participants &amp; Start Tournament</button>' +
       '</div>' +
       '</div>' +
       '</div>';
 
+    // Roster Real-time Tracker & Validation Engine
+    const realSelect = container.querySelector('#crRealPlayerCount');
+    const botDisplay = container.querySelector('#crBotCountCalc');
+    const botCheck = container.querySelector('#crAddBotsCheck');
+    const diffSelect = container.querySelector('#crBotDifficulty');
+    const partText = container.querySelector('#crTrnParticipants');
+    const trackerBar = container.querySelector('#slotTrackerBar');
+    const summaryCard = container.querySelector('#rosterSummaryCard');
+    const realLabel = container.querySelector('#realNamesLabel');
+
+    function updateRosterController(){
+      const realSlots = parseInt(realSelect.value) || 6;
+      const botSlots = 10 - realSlots;
+      const botsEnabled = botCheck.checked;
+      const botDiff = diffSelect.value;
+
+      botDisplay.textContent = botSlots > 0 ? (botSlots + ' AI Bots (' + botDiff.toUpperCase() + ')') : '0 Bots (All Real Players)';
+      realLabel.textContent = 'Real Player Names (Comma separated · ' + realSlots + ' required)';
+
+      // Render 10-Slot visual tracker bar
+      trackerBar.innerHTML = '';
+      for(let s = 1; s <= 10; s++){
+        const isReal = s <= realSlots;
+        const slotBox = document.createElement('div');
+        slotBox.style.cssText = 'padding:6px 2px;text-align:center;border-radius:6px;font-size:10px;font-weight:800;border:1px solid ' +
+          (isReal ? 'rgba(59,130,246,.5);background:rgba(59,130,246,.25);color:#93c5fd' :
+           (botsEnabled ? 'rgba(139,92,246,.5);background:rgba(139,92,246,.25);color:#c084fc' : 'rgba(239,68,68,.4);background:rgba(239,68,68,.15);color:#fca5a5'));
+        slotBox.innerHTML = '<div>#' + s + '</div><div style="font-size:12px">' + (isReal ? '👤' : (botsEnabled ? '🤖' : '⚠️')) + '</div>';
+        trackerBar.appendChild(slotBox);
+      }
+
+      // Check Real Player inputs
+      const rawNames = partText.value.split(',').map(s => s.trim()).filter(Boolean);
+      const duplicateNames = rawNames.filter((item, index) => rawNames.indexOf(item) !== index);
+      const hasDuplicates = duplicateNames.length > 0;
+
+      // Status text
+      let valid = true;
+      let errorMsg = '';
+
+      if(!botsEnabled && realSlots < 10){
+        valid = false;
+        errorMsg = '⚠️ Total slots must equal 10. Enable AI Bots to fill remaining ' + (10 - realSlots) + ' slots.';
+      } else if(hasDuplicates){
+        valid = false;
+        errorMsg = '⚠️ Duplicate real player names detected: ' + duplicateNames.join(', ');
+      }
+
+      summaryCard.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
+        '<b>📋 Roster Summary (10 / 10 Capacity)</b>' +
+        '<span class="pill" style="font-size:10px;background:' + (valid ? 'rgba(34,197,94,.2)' : 'rgba(239,68,68,.2)') + ';color:' + (valid ? '#34d399' : '#f87171') + '">' +
+        (valid ? '✓ CONFIGURATION VALID' : '⚠️ ATTENTION NEEDED') +
+        '</span>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;color:var(--muted)">' +
+        '<span>👤 Real Players: <b>' + realSlots + ' Slots</b> (' + rawNames.length + ' named)</span>' +
+        '<span>🤖 AI Bots: <b>' + (botsEnabled ? botSlots : 0) + ' Slots</b> (' + botDiff.toUpperCase() + ')</span>' +
+        '<span>🎯 Total: <b>' + (realSlots + (botsEnabled ? botSlots : 0)) + ' / 10</b></span>' +
+        '</div>' +
+        (errorMsg ? '<div style="color:#f87171;margin-top:6px;font-weight:700">' + errorMsg + '</div>' : '');
+    }
+
+    realSelect.onchange = updateRosterController;
+    botCheck.onchange = updateRosterController;
+    diffSelect.onchange = updateRosterController;
+    partText.oninput = updateRosterController;
+
+    // Initial run
+    updateRosterController();
+
     // Hook Import Button in Wizard
     container.querySelector('#crImportRoomBtn').onclick = () => {
+      const realSlots = parseInt(realSelect.value) || 6;
       const names = [];
       if(typeof roster !== 'undefined' && Array.isArray(roster)){
-        roster.forEach(r => { if(r.name) names.push(r.name); });
+        roster.forEach(r => { if(r.name && names.length < realSlots) names.push(r.name); });
       }
       if(names.length === 0){
         const cur = getCurrentUserName();
         if(cur) names.push(cur);
       }
-      const txt = container.querySelector('#crTrnParticipants');
       if(names.length > 0){
-        txt.value = names.join(', ');
+        partText.value = names.join(', ');
+        updateRosterController();
         toast('📥 Imported ' + names.length + ' online room players!');
       } else {
         toast('No online room players found.');
@@ -11261,39 +11378,70 @@ document.addEventListener('DOMContentLoaded', () => {
       const format = container.querySelector('#crTrnFormat').value;
       const gameId = container.querySelector('#crTrnGame').value || 'ttt';
       const matchFormat = container.querySelector('#crTrnMatchFormat').value;
-      const rawNames = container.querySelector('#crTrnParticipants').value.split(',').map(s => s.trim()).filter(Boolean);
-      const addBots = container.querySelector('#crAddBotsCheck').checked;
-      const botCount = parseInt(container.querySelector('#crBotCount').value) || 2;
 
-      const colors = ['#3b82f6','#ef4444','#10b981','#f59e0b','#a855f7','#ec4899','#06b6d4','#f97316'];
-      const participants = [];
+      const realSlots = parseInt(realSelect.value) || 6;
+      const botSlots = 10 - realSlots;
+      const botsEnabled = botCheck.checked;
+      const chosenDiff = diffSelect.value;
 
-      rawNames.forEach((nm, idx) => {
-        participants.push({
-          id: 'p_' + Date.now() + '_' + idx,
-          name: nm,
-          avatar: '👤',
-          color: colors[idx % colors.length],
-          isBot: false
-        });
-      });
-
-      if(addBots){
-        const diffs = ['easy', 'medium', 'hard'];
-        for(let b = 1; b <= botCount; b++){
-          participants.push({
-            id: 'bot_' + Date.now() + '_' + b,
-            name: 'Bot ' + String.fromCharCode(64 + b),
-            avatar: '🤖',
-            color: '#10b981',
-            isBot: true,
-            botDiff: diffs[(b - 1) % diffs.length]
-          });
-        }
+      // Strict Validation: Capacity must equal 10
+      if(!botsEnabled && realSlots < 10){
+        toast('⚠️ Tournament capacity must equal exactly 10. Enable AI bots or select 10 real players.');
+        return;
       }
 
-      if(participants.length < 2){
-        toast('⚠️ Please provide at least 2 participants (or enable AI bots)');
+      if(realSlots + botSlots !== 10){
+        toast('⚠️ Total slots must equal exactly 10.');
+        return;
+      }
+
+      const rawNames = partText.value.split(',').map(s => s.trim()).filter(Boolean);
+
+      // Duplicate check
+      const duplicateCheck = rawNames.filter((item, index) => rawNames.indexOf(item) !== index);
+      if(duplicateCheck.length > 0){
+        toast('⚠️ Duplicate real player names detected: ' + duplicateCheck.join(', '));
+        return;
+      }
+
+      // Generate 10 Participants
+      const colors = ['#3b82f6','#ef4444','#10b981','#f59e0b','#a855f7','#ec4899','#06b6d4','#f97316','#84cc16','#6366f1'];
+      const participants = [];
+
+      // 1. Real Players
+      for(let r = 0; r < realSlots; r++){
+        const pName = rawNames[r] || ('Player ' + (r + 1));
+        participants.push({
+          id: 'p_' + Date.now() + '_' + r,
+          name: pName,
+          avatar: '👤',
+          color: colors[r % colors.length],
+          isBot: false,
+          botDiff: null
+        });
+      }
+
+      // 2. AI Bots to fill remaining slots (10 - realSlots)
+      const diffList = ['easy', 'medium', 'hard'];
+      for(let b = 1; b <= botSlots; b++){
+        let bDiff = chosenDiff;
+        if(chosenDiff === 'mixed'){
+          bDiff = diffList[(b - 1) % diffList.length];
+        }
+        const bName = 'Bot ' + String.fromCharCode(64 + b);
+        participants.push({
+          id: 'bot_' + Date.now() + '_' + b,
+          name: bName,
+          avatar: '🤖',
+          color: '#10b981',
+          isBot: true,
+          botDiff: bDiff
+        });
+      }
+
+      // Assert exactly 10 participants
+      if(participants.length !== FIXED_TOURNAMENT_CAPACITY){
+        toast('⚠️ Critical error: Participant count must be exactly 10 (Got ' + participants.length + ')');
         return;
       }
 
@@ -11319,7 +11467,13 @@ document.addEventListener('DOMContentLoaded', () => {
         fixtures,
         rules: 'Strict Points Rule: WIN = 2, DRAW = 1 each, LOSS = 0. Highest points champion.',
         champion: null,
-        podium: null
+        podium: null,
+        slotConfig: {
+          total: 10,
+          real: realSlots,
+          bots: botSlots,
+          botDiff: chosenDiff
+        }
       };
 
       T_STATE.list.unshift(newTrn);
@@ -11327,7 +11481,7 @@ document.addEventListener('DOMContentLoaded', () => {
       T_STATE.curView = 'fixtures';
       saveState();
       renderTournamentHub();
-      toast('🎉 Tournament Created & Launched Successfully!');
+      toast('🎉 10-Slot Tournament Created & Launched Successfully! (' + realSlots + ' Real · ' + botSlots + ' Bots)');
     };
   }
 
@@ -11340,17 +11494,20 @@ document.addEventListener('DOMContentLoaded', () => {
       modal.className = 'modal glass';
       document.body.appendChild(modal);
     }
+    const p1Label = match.p1.name + (match.p1.isBot ? ' 🤖[BOT]' : '');
+    const p2Label = match.p2.name + (match.p2.isBot ? ' 🤖[BOT]' : '');
+
     modal.innerHTML = '<div class="mcard glass" style="max-width:380px;text-align:center">' +
       '<div style="font-size:32px">🏆</div>' +
       '<h3 style="margin:8px 0">Authoritative Score Entry</h3>' +
       '<p style="font-size:12.5px;color:var(--muted)">Match #' + match.matchNum + ' · ' + match.roundName + '</p>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0">' +
       '<div>' +
-      '<label style="font-size:12px;font-weight:700">' + match.p1.name + '</label>' +
+      '<label style="font-size:12px;font-weight:700">' + p1Label + '</label>' +
       '<input type="number" id="scInput1" value="' + (match.score1 ?? 0) + '" min="0" style="width:100%;text-align:center;font-size:22px;font-weight:800;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);margin-top:6px">' +
       '</div>' +
       '<div>' +
-      '<label style="font-size:12px;font-weight:700">' + match.p2.name + '</label>' +
+      '<label style="font-size:12px;font-weight:700">' + p2Label + '</label>' +
       '<input type="number" id="scInput2" value="' + (match.score2 ?? 0) + '" min="0" style="width:100%;text-align:center;font-size:22px;font-weight:800;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);margin-top:6px">' +
       '</div>' +
       '</div>' +
@@ -11387,9 +11544,9 @@ document.addEventListener('DOMContentLoaded', () => {
       modal.className = 'modal glass';
       document.body.appendChild(modal);
     }
-    const opts = trn.participants.map(p => '<option value="' + p.id + '">' + p.name + '</option>').join('');
+    const opts = trn.participants.map(p => '<option value="' + p.id + '">' + p.name + (p.isBot ? ' 🤖[BOT]' : '') + '</option>').join('');
     modal.innerHTML = '<div class="mcard glass" style="max-width:380px;text-align:left">' +
-      '<h3 style="margin:0 0 12px">Create Manual Fixture</h3>' +
+      '<h3 style="margin:0 0 12px">Create Manual Fixture (10 Slots Roster)</h3>' +
       '<div style="margin-bottom:10px"><label style="font-size:12px;color:var(--muted)">Participant 1</label><select id="mmP1" style="width:100%;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' + opts + '</select></div>' +
       '<div style="margin-bottom:10px"><label style="font-size:12px;color:var(--muted)">Participant 2</label><select id="mmP2" style="width:100%;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px">' + opts + '</select></div>' +
       '<div style="margin-bottom:10px"><label style="font-size:12px;color:var(--muted)">Round / Match Name</label><input id="mmRound" value="Match ' + (trn.fixtures.length + 1) + '" style="width:100%;padding:8px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.15);margin-top:4px"></div>' +
@@ -11460,7 +11617,8 @@ document.addEventListener('DOMContentLoaded', () => {
       checkAndAdvanceTournament(trn);
       saveState();
       window.ACTIVE_TOURNAMENT_MATCH = null;
-      toast('🏆 Tournament Match #' + match.matchNum + ' Completed! ' + (match.winnerId === 'draw' ? 'Draw!' : 'Winner: ' + (match.winnerId === match.p1.id ? match.p1.name : match.p2.name)));
+      const winnerName = match.winnerId === 'draw' ? 'Draw!' : 'Winner: ' + (match.winnerId === match.p1.id ? match.p1.name : match.p2.name);
+      toast('🏆 Tournament Match #' + match.matchNum + ' Completed! ' + winnerName);
       renderTournamentHub();
     }
   };
