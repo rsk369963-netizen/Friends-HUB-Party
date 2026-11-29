@@ -10387,8 +10387,15 @@ document.addEventListener('DOMContentLoaded', () => {
       '</div>';
     box.appendChild(header);
 
-    // If zero tournaments exist, display Empty State
+    // If zero tournaments exist, display Empty State unless creating
     if(!trn || T_STATE.list.length === 0){
+      if(T_STATE.curView === 'create' && adminMode){
+        const viewContainer = document.createElement('div');
+        viewContainer.className = 'tournament-view-container';
+        box.appendChild(viewContainer);
+        renderCreateTournamentView(viewContainer);
+        return;
+      }
       renderEmptyState(box, adminMode);
       return;
     }
