@@ -2,17 +2,15 @@
    Cache Strategy:
    - Google Fonts & CDN libs: Cache-First (fast loading)
    - HTML shell: Network-First (always get latest features)
-   - CSS & JS modules: Cache-First with version hash busting
+   - Other same-origin assets: Stale-While-Revalidate (fast, and refreshed in the background)
    - API calls (Gemini, PeerJS signaling): Network-Only (real-time)
 */
-const CACHE_NAME = 'fhp-v8-bot-capacity-10';
+const CACHE_NAME = 'fhp-v10-usershub';
 const CDN_CACHE = 'fhp-cdn-v8';
 
 // Assets to pre-cache on install
 const PRECACHE_ASSETS = [
   './',
-  './styles/main.css',
-  './styles/responsive.css',
   './manifest.json'
 ];
 
@@ -54,6 +52,9 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const url = event.request.url;
 
+  // Only GET requests can be cached (Cache.put throws on POST etc.)
+  if (event.request.method !== 'GET' || !url.startsWith('http')) return;
+
   // Network-only for real-time APIs
   if (NETWORK_ONLY_PATTERNS.some(p => url.includes(p))) {
     return; // let it fall through to network
@@ -66,7 +67,7 @@ self.addEventListener('fetch', event => {
         cache.match(event.request).then(cached => {
           if (cached) return cached;
           return fetch(event.request).then(response => {
-            if (response.ok) cache.put(event.request, response.clone());
+            if (response.ok || response.type === 'opaque') cache.put(event.request, response.clone());
             return response;
           });
         })
@@ -80,8 +81,10 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       fetch(event.request)
         .then(response => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
+          }
           return response;
         })
         .catch(() => caches.match(event.request))
@@ -89,16 +92,19 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Cache-first for CSS & JS modules
+  // Stale-while-revalidate for other same-origin assets.
+  // (Old code cloned the response *after* returning it, which throws "body already used",
+  //  and never refreshed cached files, so users could be stuck on old code.)
+  if (new URL(url).origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request).then(response => {
-        if (response.ok) {
-          caches.open(CACHE_NAME).then(c => c.put(event.request, response.clone()));
-        }
-        return response;
-      });
-    })
+    caches.open(CACHE_NAME).then(cache =>
+      cache.match(event.request).then(cached => {
+        const network = fetch(event.request).then(response => {
+          if (response.status === 200) cache.put(event.request, response.clone()).catch(() => {});
+          return response;
+        }).catch(() => cached || Response.error());
+        return cached || network;
+      })
+    )
   );
 });
