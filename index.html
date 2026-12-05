@@ -623,11 +623,11 @@ html[data-theme=white] .gcard small,html[data-theme=white] .ottcard b{color:#090
 .uni-stream-bar.collapsed{padding:6px 12px!important;gap:0!important;margin-bottom:6px!important}
 .stage.nomedia .ctrl{display:none!important}
 .seekwrap{position:relative;height:24px;width:100%;cursor:pointer;display:flex;align-items:center}
-.crow{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
-.cl{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0}
-.cr{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.crow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 8px;width:100%}
+.cl{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:220px}
+.cr{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;flex:1 1 auto;max-width:100%}
 .cr>*{display:inline-flex!important}
-.cr #bExit[hidden]{display:none!important}
+.cr .rw:has(#bExit[hidden]),.cr #bExit[hidden]{display:none!important}
 .vg{display:flex;align-items:center;gap:4px}
 #vol{width:75px;opacity:1;accent-color:var(--a)}
 #volPct{font-size:11px;font-weight:700;padding:2px 6px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-variant-numeric:tabular-nums}
@@ -642,7 +642,7 @@ html[data-theme=white] .gcard small,html[data-theme=white] .ottcard b{color:#090
   .ctrl{left:6px!important;right:6px!important;bottom:6px!important;padding:6px 8px 8px!important;border-radius:14px!important}
   .crow{display:flex!important;flex-direction:column!important;gap:5px!important}
   .cl{display:flex!important;align-items:center!important;gap:5px!important;width:100%!important;min-width:0!important}
-  .cr{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:4px!important;width:100%!important;overflow:visible!important;padding-top:4px!important;border-top:1px solid rgba(255,255,255,.08)!important}
+  .cr{display:flex!important;align-items:center!important;justify-content:flex-end!important;flex-wrap:wrap!important;gap:4px!important;width:100%!important;overflow:visible!important;padding-top:4px!important;border-top:1px solid rgba(255,255,255,.08)!important}
   .cr::-webkit-scrollbar{display:none!important}
   .cbtn{width:34px!important;height:34px!important;min-width:34px!important;max-width:34px!important;min-height:34px!important;max-height:34px!important;flex:0 0 34px!important;aspect-ratio:1/1!important;border-radius:50%!important}
   .cbtn.main{width:38px!important;height:38px!important;min-width:38px!important;max-width:38px!important;min-height:38px!important;max-height:38px!important;flex:0 0 38px!important;aspect-ratio:1/1!important;border-radius:50%!important}
@@ -3143,7 +3143,7 @@ body.games-off #paneG .gh-off-note{display:flex}
         <div id="spin" class="spin"></div>
         <div id="floatsS" class="floats"></div>
         <div id="bigIcon"></div>
-        <div id="banner" hidden><span id="bannerTxt"></span><span class="bbtns"><button id="bannerBtn" data-i="selectFile"></button></span></div>
+        <div id="banner" hidden><span id="bannerTxt"></span><span class="bbtns"><button id="bannerWatch" class="primary" type="button" hidden>▶ Start Watching</button><button id="bannerReconn" class="gbtn" type="button" hidden>🔄 Reconnect Stream</button></span></div>
         <div id="ctrl" class="ctrl">
           <div class="seekwrap" id="seekwrap">
             <div class="strack"><div class="sbuf"></div><div class="sprog"></div></div>
@@ -3502,11 +3502,20 @@ connected:['{n} connected','{n} connected','{n} இணைந்தார்'],
 roomWait:['Room {c} · friend-ku wait panren…','Room {c} · waiting for a friend…','ரூம் {c} · நண்பருக்காகக் காத்திருக்கிறது…'],
 chooseVideo:['Video select pannu','Choose a video','வீடியோ தேர்வு செய்'],
 localFile:['Local file','Local file','லோக்கல் ஃபைல்'],ytPh:['YouTube link paste pannu','Paste a YouTube link','யூடியூப் லிங்க் ஒட்டுங்கள்'],load:['Load','Load','லோட்'],subs:['Subtitles','Subtitles','சப்டைட்டில்'],
-hint:['Local file upload aagathu — rendu perum same file-a own device-la select pannanum (full quality, no lag). Un kitta file illana friend-a Stream panna sollu. Volume 300% varaikum boost pannalam (local video-ku).','Local files are not uploaded — both of you pick the same file on your own device (full quality, no lag). No file? Ask your friend to Stream it. Volume can be boosted up to 300% (local video).','லோக்கல் ஃபைல் பதிவேற்றப்படாது — இருவரும் ஒரே ஃபைலை அவரவர் சாதனத்தில் தேர்வு செய்ய வேண்டும் (முழு தரம், தாமதமில்லை). ஃபைல் இல்லையெனில் நண்பரிடம் ஸ்ட்ரீம் செய்யச் சொல்லுங்கள். ஒலியை 300% வரை அதிகரிக்கலாம்.'],
+hint:['Host local video select panni Play amuthuna, room-la irukura ellaarum direct-a live stream paakalam — file download illaama! Volume 300% varaikum boost pannalam.','When the host selects a local video and presses Play, everyone in the room watches the live stream directly without needing the file. Volume can be boosted up to 300%.','ஹோஸ்ட் லோக்கல் வீடியோவைத் தேர்வு செய்து Play அழுத்தினால், அறையில் உள்ள அனைவரும் நேரடியாக ஸ்ட்ரீமைப் பார்க்கலாம் — கோப்பைத் தேடவோ பதிவிறக்கவோ தேவையில்லை.'],
 partyReady:['Party ready','Party ready','பார்ட்டி தயார்'],
 partyReadyD:['Local file select pannu illana YouTube link paste pannu','Pick a local file or paste a YouTube link','லோக்கல் ஃபைல் தேர்வு செய்யுங்கள் அல்லது யூடியூப் லிங்க் ஒட்டுங்கள்'],
 selectFile:['📁 Select file','📁 Select file','📁 ஃபைல் தேர்வு'],streamFrom:['📡 Stream from friend','📡 Stream from friend','📡 நண்பரிடமிருந்து ஸ்ட்ரீம்'],
-bannerTxt:['{f} select pannadhu: "{n}". Unkitta same file irundha select pannu, illana friend-a stream panna sollu 👇','{f} picked "{n}". Select the same file if you have it, or ask them to stream 👇','{f} தேர்வு செய்தது: "{n}". உங்களிடம் அதே ஃபைல் இருந்தால் தேர்வு செய்யுங்கள், அல்லது நண்பரை ஸ்ட்ரீம் செய்யச் சொல்லுங்கள் 👇'],
+bannerTxt:['⏳ Host "{n}" video prepare panraaru...','⏳ Host is preparing the video "{n}"...','⏳ ஹோஸ்ட் "{n}" வீடியோவைத் தயார் செய்கிறார்...'],
+cinemaPrep:['⏳ Host "{n}" video prepare panraaru...','⏳ Host is preparing the video...','⏳ ஹோஸ்ட் வீடியோவைத் தயார் செய்கிறார்...'],
+cinemaConn:['📡 Host stream-oda connect aagudhu...','📡 Connecting to host stream...','📡 ஹோஸ்ட் ஸ்ட்ரீமுடன் இணைகிறது...'],
+cinemaReady:['🎬 Video ready! Paakka start pannunga.','🎬 Video is ready. Start watching.','🎬 வீடியோ தயார்! பார்க்கத் தொடங்குங்கள்.'],
+cinemaReadyAudio:['🔊 Video ready! Audio-voda paakka tap pannunga.','🔊 Video is ready. Tap Start Watching for audio.','🔊 வீடியோ தயார்! ஒலியுடன் பார்க்க தட்டவும்.'],
+cinemaReconn:['🔄 Video stream-ku reconnect aagudhu...','🔄 Reconnecting to video stream...','🔄 வீடியோ ஸ்ட்ரீமுடன் மீண்டும் இணைகிறது...'],
+cinemaLost:['⚠️ Stream connect aagala. Reconnect try pannunga.','⚠️ Stream connection interrupted. Tap Reconnect to retry.','⚠️ ஸ்ட்ரீம் இணைப்பு துண்டிக்கப்பட்டது. மீண்டும் இணைக்கவும்.'],
+cinemaStopped:['⏹ Host video-va stop pannitaaru.','⏹ Host stopped the video.','⏹ ஹோஸ்ட் வீடியோவை நிறுத்திவிட்டார்.'],
+cinemaWatchBtn:['▶ Start Watching','▶ Start Watching','▶ பார்க்கத் தொடங்கு'],
+cinemaReconnBtn:['🔄 Reconnect','🔄 Reconnect','🔄 மீண்டும் இணை'],
 streamTo:['Stream to friend','Stream to friend','நண்பருக்கு ஸ்ட்ரீம்'],stopStream:['Stop stream','Stop stream','ஸ்ட்ரீமை நிறுத்து'],
 msgPh:['Message type pannu…','Type a message…','செய்தி தட்டச்சு செய்க…'],online:['online','online','ஆன்லைன்'],offline:['offline','offline','ஆஃப்லைன்'],typing:['typing…','typing…','தட்டச்சு செய்கிறார்…'],
 gifPh:['GIF search…','Search GIFs…','GIF தேடு…'],search:['Search','Search','தேடு'],save:['Save','Save','சேமி'],
@@ -3541,7 +3550,7 @@ tPickYT:['Valid YouTube link paste pannu','Paste a valid YouTube link','சர�
 sysYt:['YouTube video load aachu ▶','YouTube video loaded ▶','யூடியூப் வீடியோ லோட் ஆனது ▶'],
 sysFriendYt:['{n} YouTube video load pannaru','{n} loaded a YouTube video','{n} யூடியூப் வீடியோ லோட் செய்தார்'],
 tYtLoaded:['YouTube video load aachu','YouTube video loaded','யூடியூப் வீடியோ லோட் ஆனது'],
-sysPick:['File select pannen: {f}','Selected file: {f}','தேர்ந்தெடுத்த ஃபைல்: {f}'],sysFriendFile:['{n} file select pannaru: {f}','{n} selected: {f}','{n} தேர்வு செய்தது: {f}'],
+sysPick:['File select pannen: {f}','Selected file: {f}','தேர்ந்தெடுத்த ஃபைல்: {f}'],sysFriendFile:['{n} "{f}" load pannaru — Play aagumbodhu live stream varum 🎬','{n} loaded "{f}" — stream will start automatically 🎬','{n} "{f}" ஏற்றினார் — இயங்கும்போது நேரடி ஸ்ட்ரீம் தொடங்கும் 🎬'],
 sysMismatch:['⚠️ Rendu perum different file select pannirukkinga — sync mismatch aagalam','⚠️ You picked different files — sync may drift','⚠️ இருவரும் வெவ்வேறு ஃபைல்களைத் தேர்வு செய்துள்ளீர்கள் — sync மாறலாம்'],
 sysJoined:['{n} join aanaru 🎉','{n} joined 🎉','{n} இணைந்தார் 🎉'],sysLeft:['{n} poitaaru (disconnected)','{n} disconnected','{n} வெளியேறினார்'],
 sysRoomCode:['Room code: {c}. Invite link friend-ku anuppu 👉','Room code: {c}. Send the invite link to your friend 👉','ரூம் கோட்: {c}. அழைப்பு லிங்க்கை நண்பருக்கு அனுப்புங்கள் 👉'],sysRoomJoined:['Room {c}-la join aachu','Joined room {c}','ரூம் {c}-ல் இணைந்தது'],
@@ -3732,9 +3741,11 @@ function showLobby(k,cls,v){ lobbyKey=k||''; lobbyCls=cls||''; lobbyVars=v||null
 const aud={ctx:null,src:null,gain:null,dest:null};
 function routeStream(){
   try{ if(aud.ss){ try{ aud.ss.disconnect(); }catch(e){} aud.ss=null; }
-    const rs=video.srcObject;
-    if(state.mode==='stream'&&rs&&rs.getAudioTracks&&rs.getAudioTracks().length){ aud.ss=aud.ctx.createMediaStreamSource(new MediaStream(rs.getAudioTracks())); aud.ss.connect(aud.gain); if(aud.src){ try{ aud.src.disconnect(aud.gain); }catch(e){} } }
-    else if(aud.src){ try{ aud.src.connect(aud.gain); }catch(e){} }
+    if(state.mode==='stream'){
+      if(aud.src){ try{ aud.src.disconnect(aud.gain); }catch(e){} }
+      return;
+    }
+    if(aud.src){ try{ aud.src.connect(aud.gain); }catch(e){} }
   }catch(e){}
 }
 function ensureAudio(){
@@ -3789,6 +3800,7 @@ window.setSixSense=setSixSense; window.sixSenseOn=sixSenseOn;
 function applyVol(){
   const v=state.vol, m=state.muted;
   if(state.mode==='yt'){ if(ytReady){ yt.setVolume(Math.round(Math.min(1,v)*100)); m?yt.mute():yt.unMute(); } }
+  else if(state.mode==='stream'){ video.volume=Math.min(1,v); video.muted=m||!!state.autoplayMuted; }
   else if(aud.gain){ aud.gain.gain.value=m?0:v; if(aud.comp) aud.comp.ratio.value=v>1?12:1; video.volume=1; video.muted=false; if(aud.ctx.state==='suspended') aud.ctx.resume().catch(()=>{}); }
   else { video.volume=Math.min(1,v); video.muted=m; }
   const pct=Math.round(v*100), eff=m?0:pct;
@@ -3928,10 +3940,33 @@ const P = {
   }
 };
 
+function canControlCinema(){
+  if(isHub()) return true;
+  if(window.uCanVideo && uCanVideo(myId())) return true;
+  if(state.mode === 'stream' || state.remoteLocal) return false;
+  return !ROOM_CFG.hostOnly;
+}
+window.canControlCinema = canControlCinema;
+function syncCinemaCtrlLock(){
+  const ok = canControlCinema();
+  ['#bPlay','#bBack','#bFwd','#bRate','#bLoop'].forEach(sel=>{
+    const el=$(sel); if(!el) return;
+    el.disabled = !ok;
+    el.style.opacity = ok ? '' : '0.45';
+    el.style.cursor = ok ? '' : 'not-allowed';
+  });
+  const sk = $('#seek'); if(sk){ sk.disabled = !ok; sk.style.cursor = ok ? '' : 'not-allowed'; }
+}
+window.syncCinemaCtrlLock = syncCinemaCtrlLock;
+
 function setMode(m){
   if(state.mode==='yt' && m!=='yt' && ytReady){ try{ yt.pauseVideo(); }catch(e){} }
   if((state.mode==='local'||state.mode==='hls'||state.mode==='dash'||state.mode==='url') && m!=='local'&&m!=='hls'&&m!=='dash'&&m!=='url'){ video.pause(); }
-  if(state.mode==='stream' && m!=='stream'){ video.srcObject=null; state.sh=null; }
+  if(state.mode==='stream' && m!=='stream'){
+    const oldCall = state.inCall; state.inCall = null;
+    if(oldCall) try{ oldCall.close(); }catch(e){}
+    video.srcObject=null; state.sh=null; state.autoplayMuted=false; state.autoplayBlocked=false;
+  }
   if(state.mode==='ott' && m!=='ott'){ pauseOttTimer(); }
   state.mode = m;
   if(m!=='local'&&m!=='url') stage.classList.remove('audio');
@@ -3944,15 +3979,57 @@ function setMode(m){
   stage.classList.toggle('nomedia',!m);
   if(!m) setNow('');
   $('#spin').classList.remove('on');
-  updateStreamBtn(); updateBanner(); if(aud.gain) routeStream(); applyVol();
+  updateStreamBtn(); updateBanner(); syncCinemaCtrlLock(); if(aud.gain) routeStream(); applyVol();
 }
 
-function userPlay(){ lastAct=Date.now(); P.play(); send({t:'play',time:P.time()}); flash('▶'); }
-function userPause(){ lastAct=Date.now(); P.pause(); send({t:'pause',time:P.time()}); flash('⏸'); }
-function userSeek(x){ lastAct=Date.now(); P.seek(x); send({t:'seek',time:x}); }
-function togglePlay(){ if(!state.mode) return; P.playing() ? userPause() : userPlay(); }
-function skip(d){ if(!state.mode) return; const dur=P.dur()||1e9; userSeek(Math.min(Math.max(0,P.time()+d),dur)); flash(d>0?'⏩':'⏪'); }
-function setLoop(v,fromRemote){ state.loop=v; $('#bLoop').classList.toggle('on',v); if(!fromRemote) send({t:'loop',v}); }
+function userPlay(){
+  if(!canControlCinema()){ toast('🎬 Only the host controls playback'); return; }
+  lastAct=Date.now();
+  if(state.mode==='local'){
+    ensureAudio();
+    P.play();
+    if(others().length) setTimeout(()=>{ if(state.mode==='local') startStream(); }, 60);
+    send({t:'play',time:P.time(),dur:P.dur()||0,rate:video.playbackRate||1});
+    flash('▶');
+    return;
+  }
+  if(state.mode==='stream' && !isHub()){
+    send({t:'play',time:P.time(),dur:P.dur()||0,rate:(state.sh&&state.sh.rate)||1});
+    flash('▶');
+    return;
+  }
+  P.play(); send({t:'play',time:P.time(),dur:P.dur()||0,rate:video.playbackRate||1}); flash('▶');
+}
+function userPause(){
+  if(!canControlCinema()){ toast('🎬 Only the host controls playback'); return; }
+  lastAct=Date.now();
+  if(state.mode==='stream' && !isHub()){
+    send({t:'pause',time:P.time(),dur:P.dur()||0,rate:(state.sh&&state.sh.rate)||1});
+    flash('⏸');
+    return;
+  }
+  P.pause(); send({t:'pause',time:P.time(),dur:P.dur()||0,rate:video.playbackRate||1}); flash('⏸');
+}
+function userSeek(x){
+  if(!canControlCinema()){ toast('🎬 Only the host controls playback'); return; }
+  lastAct=Date.now();
+  if(state.mode==='stream' && !isHub()){
+    send({t:'seek',time:x,dur:P.dur()||0,rate:(state.sh&&state.sh.rate)||1});
+    return;
+  }
+  P.seek(x); send({t:'seek',time:x,dur:P.dur()||0,rate:video.playbackRate||1});
+}
+function togglePlay(){
+  if(!state.mode) return;
+  if(!canControlCinema()){
+    if(state.mode==='stream' && (state.autoplayBlocked || state.autoplayMuted || video.paused)){ startWatchingGesture(); return; }
+    toast('🎬 Only the host controls playback');
+    return;
+  }
+  P.playing() ? userPause() : userPlay();
+}
+function skip(d){ if(!state.mode) return; if(!canControlCinema()){ toast('🎬 Only the host controls playback'); return; } const dur=P.dur()||1e9; userSeek(Math.min(Math.max(0,P.time()+d),dur)); flash(d>0?'⏩':'⏪'); }
+function setLoop(v,fromRemote){ if(!fromRemote && !canControlCinema()){ toast('🎬 Only the host controls playback'); return; } state.loop=v; $('#bLoop').classList.toggle('on',v); if(!fromRemote) send({t:'loop',v}); }
 function onEnded(){ if(state.mode==='stream') return; if(state.loop){ P.seek(0); P.play(); } }
 
 /* ============ UNIVERSAL STREAM DETECTION & LOADERS ============ */
@@ -4346,38 +4423,163 @@ $('#ytIn').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#ytBtn').click
 
 $('#fileIn').onchange=()=>{
   const f=$('#fileIn').files[0]; if(!f) return;
+  if(!canControlCinema()){ toast('🎬 Only the host can select the party video'); $('#fileIn').value=''; return; }
   destroyHls(); destroyDash();
-  stopStream(); if(state.blob) URL.revokeObjectURL(state.blob);
+  stopStream(true);
+  if(state.blob) URL.revokeObjectURL(state.blob);
   state.blob=URL.createObjectURL(f);
   video.querySelectorAll('track').forEach(x=>x.remove());
   $('#bCC').classList.remove('on');
+  const isAud = /^audio\//.test(f.type)||/\.(mp3|m4a|wav|ogg|aac|flac|opus)$/i.test(f.name);
+  const title = f.name.replace(/\.[^.]+$/,'');
+  state.localMeta={name:f.name,title,size:f.size,isAudio:isAud,dur:0};
+  state.remoteLocal=null;
   setMode('local');
-  stage.classList.toggle('audio',/^audio\//.test(f.type)||/\.(mp3|m4a|wav|ogg|aac|flac|opus)$/i.test(f.name)); stage.dataset.t='🎵 '+f.name.replace(/\.[^.]+$/,'');
+  stage.classList.toggle('audio',isAud); stage.dataset.t='🎵 '+title;
   video.src=state.blob; video.load();
-  state.localMeta={name:f.name,size:f.size};
-  setNow(f.name.replace(/\.[^.]+$/,''));
-  send({t:'src',kind:'local',name:f.name,size:f.size});
-  checkMatch(); updateBanner(); $('#srcBox').open=false;
+  setNow(title);
+  send({t:'src',kind:'local',name:f.name,title,size:f.size,dur:0,playing:false,time:0,rate:1});
+  updateBanner(); $('#srcBox').open=false;
   sysMsg(t('sysPick',{f:f.name}));
+  if(others().length) toast('🎬 Video loaded — press Play to stream to everyone in the room!');
   $('#fileIn').value='';
 };
-video.onerror=()=>{ if(state.mode==='local'||state.mode==='url') toast(t('tFormat')); };
-video.onended=onEnded;
-video.addEventListener('waiting',()=>{ if(state.mode==='local'||state.mode==='hls'||state.mode==='dash'||state.mode==='url') $('#spin').classList.add('on'); });
+video.addEventListener('loadedmetadata',()=>{
+  if(isHub() && state.mode==='local' && state.localMeta){
+    state.localMeta.dur = video.duration || 0;
+    send({t:'src',kind:'local',name:state.localMeta.name,title:state.localMeta.title,size:state.localMeta.size,dur:state.localMeta.dur,playing:!video.paused,time:video.currentTime||0,rate:video.playbackRate||1,quiet:1});
+  }
+});
+video.addEventListener('playing',()=>{
+  if(isHub() && state.mode==='local'){
+    send({t:'cinema_loading',on:false});
+    if(others().length && !state.streaming) startStream();
+    if(state.pendingStreamTargets && state.pendingStreamTargets.length){
+      const tgts = state.pendingStreamTargets.splice(0);
+      startStream(tgts, true);
+    }
+  }
+});
+video.addEventListener('canplay',()=>{
+  if(isHub() && state.mode==='local'){
+    send({t:'cinema_loading',on:false});
+    if(state.pendingStreamTargets && state.pendingStreamTargets.length){
+      const tgts = state.pendingStreamTargets.splice(0);
+      startStream(tgts, true);
+    }
+  }
+});
+video.addEventListener('seeked',()=>{
+  if(isHub() && state.mode==='local'){
+    try{
+      if(state.streamCap){ state.streamCap.getVideoTracks().forEach(tk=>{ if(tk.requestFrame) tk.requestFrame(); }); }
+      if(window.__fhpPumpCanvasFrame) window.__fhpPumpCanvasFrame();
+    }catch(e){}
+  }
+});
+video.onerror=()=>{
+  if(state.mode==='local'){
+    toast(t('tFormat'));
+    if(isHub()) send({t:'cinema_err',msg:'Host browser could not decode this video format.'});
+  } else if(state.mode==='url'){
+    toast(t('tFormat'));
+  } else if(state.mode==='stream'){
+    setCinemaBanner('error', t('cinemaLost'));
+  }
+};
+video.onended=()=>{
+  if(isHub() && state.mode==='local' && !state.loop){
+    send({t:'pause',time:P.dur()||0,dur:P.dur()||0,rate:video.playbackRate||1});
+  }
+  onEnded();
+};
+video.addEventListener('waiting',()=>{
+  if(state.mode==='local'||state.mode==='hls'||state.mode==='dash'||state.mode==='url'||state.mode==='stream') $('#spin').classList.add('on');
+  if(isHub() && state.mode==='local') send({t:'cinema_loading',on:true});
+});
 ['playing','canplay','seeked','pause'].forEach(ev=>video.addEventListener(ev,()=>$('#spin').classList.remove('on')));
 
-function checkMatch(){
-  const a=state.localMeta,b=state.remoteLocal;
-  if(a&&b&&(a.name!==b.name||a.size!==b.size)) sysMsg(t('sysMismatch'));
+let streamWatchT=0;
+function clearStreamWatchdog(){ clearTimeout(streamWatchT); streamWatchT=0; }
+function armStreamWatchdog(){
+  clearStreamWatchdog();
+  if(isHub()) return;
+  streamWatchT=setTimeout(()=>{
+    if(!isHub() && (state.mode==='stream' || state.remoteLocal) && !(video.srcObject && video.srcObject.active)){
+      setCinemaBanner('reconnecting');
+      const host = hostPeerId();
+      if(host) sendTo(host,{t:'reqstream'});
+    }
+  }, 7000);
 }
+function startWatchingGesture(){
+  state.autoplayMuted = false;
+  state.autoplayBlocked = false;
+  video.muted = !!state.muted;
+  applyVol();
+  const p = video.play();
+  if(p && p.then){
+    p.then(()=>{
+      setCinemaBanner(null);
+      if(state.sh) toast('🎬 Watching host stream');
+    }).catch(()=>{
+      video.muted = true;
+      state.autoplayMuted = true;
+      video.play().catch(()=>{});
+      setCinemaBanner('autoplay');
+    });
+  } else {
+    setCinemaBanner(null);
+  }
+}
+function setCinemaBanner(kind, customText){
+  const bn=$('#banner'), txt=$('#bannerTxt'), wBtn=$('#bannerWatch'), rBtn=$('#bannerReconn');
+  if(!bn || !txt) return;
+  state.bannerKind = kind || null;
+  if(!kind){ bn.hidden=true; if(wBtn) wBtn.hidden=true; if(rBtn) rBtn.hidden=true; return; }
+  const nm = (state.remoteLocal && (state.remoteLocal.title || state.remoteLocal.name)) || 'Video';
+  const hostNm = (state.remoteLocal && state.remoteLocal.fn) || 'Host';
+  let msgText = customText || '';
+  if(!msgText){
+    if(kind==='preparing') msgText = t('cinemaPrep',{f:hostNm,n:nm});
+    else if(kind==='connecting') msgText = t('cinemaConn',{f:hostNm,n:nm});
+    else if(kind==='ready') msgText = t('cinemaReady',{n:nm});
+    else if(kind==='autoplay') msgText = t('cinemaReadyAudio',{n:nm});
+    else if(kind==='reconnecting') msgText = t('cinemaReconn');
+    else if(kind==='error') msgText = t('cinemaLost');
+    else if(kind==='stopped') msgText = t('cinemaStopped');
+  }
+  txt.textContent = msgText;
+  if(wBtn){
+    wBtn.textContent = t('cinemaWatchBtn');
+    wBtn.hidden = !(kind==='ready' || kind==='autoplay');
+  }
+  if(rBtn){
+    rBtn.textContent = t('cinemaReconnBtn');
+    rBtn.hidden = !(kind==='reconnecting' || kind==='error' || kind==='connecting');
+  }
+  bn.hidden = false;
+}
+function checkMatch(){ /* legacy no-op: participants stream directly from host */ }
 function updateBanner(){
-  const r=state.remoteLocal;
-  const show = !!(r && (!state.localMeta || state.mode!=='local') && state.mode!=='stream');
-  $('#banner').hidden=!show;
-  if(show) $('#bannerTxt').textContent=t('bannerTxt',{f:r.fn||'Friend',n:r.name});
+  if(isHub() || (state.mode && state.mode!=='stream' && !state.remoteLocal)){ setCinemaBanner(null); return; }
+  if(state.autoplayBlocked || state.autoplayMuted){ setCinemaBanner(state.autoplayMuted ? 'autoplay' : 'ready'); return; }
+  if(state.mode==='stream' && video.srcObject){ setCinemaBanner(null); return; }
+  if(state.remoteLocal){
+    setCinemaBanner(state.remoteLocal.status || (state.remoteLocal.playing ? 'connecting' : 'preparing'));
+    return;
+  }
+  setCinemaBanner(null);
 }
-$('#bannerBtn').onclick=()=>$('#fileIn').click();
-const bStr = $('#bannerStream'); if(bStr) bStr.onclick=()=>{ const r=state.remoteLocal; if(r&&r.fid) sendTo(r.fid,{t:'reqstream'}); toast(t('tStreamReq')); };
+const bWatch=$('#bannerWatch'); if(bWatch) bWatch.onclick=e=>{ e.stopPropagation(); startWatchingGesture(); };
+const bReconn=$('#bannerReconn'); if(bReconn) bReconn.onclick=e=>{
+  e.stopPropagation();
+  const host=(state.remoteLocal && state.remoteLocal.fid) || hostPeerId();
+  setCinemaBanner('reconnecting');
+  armStreamWatchdog();
+  if(host && conn && conn.open){ sendTo(host,{t:'reqstream'}); toast(t('tStreamReq')); }
+  else if(typeof guestLost === 'function'){ guestRetry=0; guestLost(); }
+};
 
 /* subtitles */
 function srt2vtt(s){ return 'WEBVTT\n\n'+s.replace(/^ï»¿/,'').replace(/\r+/g,'').replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g,'$1.$2'); }
@@ -4406,7 +4608,7 @@ $('#bCC').onclick=()=>{
 /* ============ CONTROLS ============ */
 $('#bPlay').onclick=togglePlay;
 $('#shield').onclick=()=>{
-  if(state.mode==='stream' && video.paused){ const p=video.play(); if(p&&p.catch) p.catch(()=>{}); return; }
+  if(state.mode==='stream' && !isHub() && (video.paused || state.autoplayBlocked || state.autoplayMuted)){ startWatchingGesture(); return; }
   togglePlay();
 };
 $('#shield').ondblclick=toggleFs;
@@ -4425,8 +4627,10 @@ function setRateUI(r){
   });
 }
 function applyRate(r, notify = true){
+  if(!canControlCinema()){ toast('🎬 Only the host controls playback'); return; }
   r = parseFloat(r) || 1;
   curRate = r;
+  if(state.mode==='stream' && !isHub()){ send({t:'rate', v:r}); return; }
   P.rate(r);
   send({t:'rate', v:r});
   setRateUI(r);
@@ -4777,10 +4981,10 @@ const MAX_PEERS=7;                         // + host = 8 devices per room
 const conns=new Map();                     // host only: peerId -> DataConnection
 let roster=[];                             // [{id,name,av,host}]
 /* messages only the room host may originate — never relayed from guests, and guests drop them unless they come from the host */
-const HOST_AUTH=new Set(['roomcfg','roster','kick','note','full','g_state','g_board','tourn_sync','tourn_match_start','tourn_invite','tourn_invite_cancel']);
+const HOST_AUTH=new Set(['roomcfg','roster','kick','note','full','cinema_stop','cinema_err','cinema_loading','g_state','g_board','tourn_sync','tourn_match_start','tourn_invite','tourn_invite_cancel']);
 function hostPeerId(){ return 'fwp-'+code; }
 function isHub(){ return isHost && !window.__guestSolo; }      // real room host (not a guest running a solo/bot game)
-const HOST_ONLY=new Set(['g_daily','tourn_resp','x_act','g_resp','g_mode','reqsync','g_open','g_join','g_leave','g_start','g_bot','g_act','g_close','g_again','g_resetboard','pp_act','pp_vote']);
+const HOST_ONLY=new Set(['g_daily','tourn_resp','x_act','g_resp','g_mode','reqsync','reqstream','g_open','g_join','g_leave','g_start','g_bot','g_act','g_close','g_again','g_resetboard','pp_act','pp_vote']);
 function myId(){ return (peer&&peer.id)||'me'; }
 function stamp(o){ o.fn=myName; o.fa=myAv; o.fid=myId(); return o; }
 function rawSend(c,o){ if(c&&c.open){ try{ c.send(o); }catch(e){} } }
@@ -4845,7 +5049,7 @@ function hostRecv(c,m){
   m.fid=c.peer; m.fn=pl.name; m.fa=pl.av;                       // never trust sender-supplied identity
   if(HOST_AUTH.has(m.t)) return;                                // guests can't forge host-only messages
   if(ROOM_CFG.chatOff && m.t==='chat') return;                // party chat switched off by the host
-  if(ROOM_CFG.hostOnly && PLAYBACK_T.has(m.t)){ if(state.mode&&state.mode!=='stream'&&P.ready()) sendTo(m.fid,hbMsg()); return; }
+  if((ROOM_CFG.hostOnly || state.mode==='local') && PLAYBACK_T.has(m.t) && !(window.uCanVideo && uCanVideo(m.fid))){ if(state.mode&&state.mode!=='stream'&&P.ready()) sendTo(m.fid,hbMsg()); return; }
   if(HOST_ONLY.has(m.t)){ onData(m); return; }
   if(m.to){ if(m.to===myId()) onData(m); else rawSend(conns.get(m.to),m); return; }
   conns.forEach(oc=>{ if(oc!==c) rawSend(oc,m); });             // relay to everyone else
@@ -4880,14 +5084,26 @@ function peerGone(c){
 function sendSource(id){
   const S=o=>sendTo(id,o);
   if(state.mode==='yt') S({t:'src',kind:'yt',id:state.ytId});
-  else if(state.mode==='local' && state.localMeta) S({t:'src',kind:'local',name:state.localMeta.name,size:state.localMeta.size});
+  else if(state.mode==='local' && state.localMeta){
+    const playingNow = P.playing();
+    const curTime = P.time() || 0;
+    const durNow = P.dur() || state.localMeta.dur || 0;
+    S({t:'src',kind:'local',name:state.localMeta.name,title:state.localMeta.title,size:state.localMeta.size,dur:durNow,time:curTime,playing:playingNow,rate:video.playbackRate||1});
+    if(state.streaming || (playingNow && video.readyState >= 2)){
+      setTimeout(()=>{ if(isHub() && state.mode==='local' && conns.has(id)) startStream([id], true); }, 350);
+    }
+  }
+  else if(state.mode==='stream' && isHub() && video.srcObject){
+    S({t:'src',kind:'local',name:'Host Screen',title:'Host Live Screen',size:0,dur:0,time:0,playing:true,rate:1});
+    setTimeout(()=>{ if(isHub() && state.mode==='stream' && conns.has(id)) startStream([id], true); }, 350);
+  }
   else if(state.mode==='hls' && state.streamUrl) S({t:'src',kind:'hls',url:state.streamUrl,title:state.streamTitle});
   else if(state.mode==='dash' && state.streamUrl) S({t:'src',kind:'dash',url:state.streamUrl,title:state.streamTitle});
   else if(state.mode==='url' && state.streamUrl) S({t:'src',kind:'url',url:state.streamUrl,title:state.streamTitle});
   else if(state.mode==='ott' && state.ottComp) S({t:'src',kind:'ott',id:state.ottComp.id,title:state.ottComp.title,url:state.ottComp.url});
   if(state.ott) S({t:'ott',id:state.ott,quiet:1});
   state.links.forEach(l=>S({t:'link',id:l.id,url:l.url,title:l.title,by:l.by,quiet:1}));
-  setTimeout(()=>{ if(state.mode&&state.mode!=='stream'&&P.ready()) sendTo(id,hbMsg()); },2000);
+  setTimeout(()=>{ if(state.mode&&state.mode!=='stream'&&P.ready()) sendTo(id,hbMsg()); },1200);
 }
 function hbMsg(){ return {t:'hb',time:P.time(),playing:P.playing(),dur:P.dur(),rate:(video.playbackRate||1)}; }
 function sendHb(){ if(!state.mode||state.mode==='stream'||!P.ready()) return; send(hbMsg()); }
@@ -4910,19 +5126,52 @@ function onData(m){
   if(typeof m.t==='string' && m.t.indexOf('pp_')===0){ if(window.ppMsg) ppMsg(m); return; }
   if(typeof m.t==='string' && m.t.indexOf('tourn_')===0){ if(window.tournMsg) window.tournMsg(m); return; }
   if(m.t==='vw'){ if(window.vwMsg) window.vwMsg(m); if(isHost) conns.forEach(c=>{ if(c.peer!==m.fid) rawSend(c,m); }); return; }
-  if(state.mode==='stream' && (m.t==='play'||m.t==='pause'||m.t==='seek'||m.t==='hb')){
+  if(state.mode==='stream' && !isHub() && (m.t==='play'||m.t==='pause'||m.t==='seek'||m.t==='hb'||m.t==='rate')){
     const sh=state.sh||(state.sh={time:0,dur:0,playing:false,rate:1,at:Date.now()});
-    sh.time=+m.time||0; sh.at=Date.now();
-    if(m.t==='play') sh.playing=true;
-    else if(m.t==='pause') sh.playing=false;
-    else if(m.t==='hb'){ sh.playing=!!m.playing; if(+m.dur) sh.dur=+m.dur; sh.rate=+m.rate||1; }
+    if(m.t!=='rate') sh.time=numT(m.time);
+    sh.at=Date.now();
+    if(+m.dur) sh.dur=+m.dur;
+    if(+m.rate) sh.rate=Math.min(2,Math.max(0.25,+m.rate));
+    if(m.t==='play'){
+      sh.playing=true;
+      if(state.remoteLocal){ state.remoteLocal.playing=true; if(!video.srcObject) state.remoteLocal.status='connecting'; }
+      if(video.srcObject && video.paused && !state.autoplayBlocked){
+        video.play().catch(()=>{ state.autoplayBlocked=true; updateBanner(); });
+      }
+      updateBanner();
+      flash('▶');
+      toast(t('tPlay',{n:F}));
+    }
+    else if(m.t==='pause'){
+      sh.playing=false;
+      if(state.remoteLocal) state.remoteLocal.playing=false;
+      if(video.srcObject && !video.paused) try{ video.pause(); }catch(e){}
+      flash('⏸');
+      toast(t('tPause',{n:F}));
+    }
+    else if(m.t==='seek'){
+      toast(t('tSeek',{n:F,t:fmt(sh.time)}));
+      flash('⏩');
+    }
+    else if(m.t==='rate'){
+      sh.rate=Math.min(2,Math.max(0.25,+m.v||1));
+      setRateUI(sh.rate);
+    }
+    else if(m.t==='hb'){
+      sh.playing=!!m.playing;
+      if(state.remoteLocal) state.remoteLocal.playing=!!m.playing;
+      if(video.srcObject){
+        if(sh.playing && video.paused && !state.autoplayBlocked) video.play().catch(()=>{ state.autoplayBlocked=true; updateBanner(); });
+        else if(!sh.playing && !video.paused) try{ video.pause(); }catch(e){}
+      }
+    }
     return;
   }
   switch(m.t){
     case 'note': { const nn=String(m.n||'').slice(0,20); if(m.k==='kicked') sysMsg(t('sysKick',{n:nn}),'kick'); else sysMsg(t(m.k==='joined'?'sysJoined':m.k==='exited'?'sysExit':'sysLeft',{n:nn}),m.k==='joined'?'':'left'); } break;
     case 'kick': if(window.fwpKicked) fwpKicked(m); break;
     case 'needpass': if(!isHost) askRoomPass(!!m.bad); break;
-    case 'roomcfg': if(!isHost){ const wasC=ROOM_CFG.chatOff; ROOM_CFG.chatOff=!!m.chatOff; applyChatCfg(); if(wasC!==ROOM_CFG.chatOff) toast(ROOM_CFG.chatOff?'💬 The host turned party chat off':'💬 Party chat is on again'); const was=ROOM_CFG.hostOnly; ROOM_CFG.hostOnly=!!m.hostOnly; if(was!==ROOM_CFG.hostOnly) toast(ROOM_CFG.hostOnly?'🎬 The host is now controlling the video':'🎬 Everyone can control the video again'); } break;
+    case 'roomcfg': if(!isHost){ const wasC=ROOM_CFG.chatOff; ROOM_CFG.chatOff=!!m.chatOff; applyChatCfg(); if(wasC!==ROOM_CFG.chatOff) toast(ROOM_CFG.chatOff?'💬 The host turned party chat off':'💬 Party chat is on again'); const was=ROOM_CFG.hostOnly; ROOM_CFG.hostOnly=!!m.hostOnly; if(window.syncCinemaCtrlLock) syncCinemaCtrlLock(); if(was!==ROOM_CFG.hostOnly) toast(ROOM_CFG.hostOnly?'🎬 The host is now controlling the video':'🎬 Everyone can control the video again'); } break;
     case 'full': toast(t('tFull')); break;
     case 'src':
       if(m.kind==='yt' && ytId(String(m.id))){ loadYT(String(m.id)); showTab('P'); sysMsg(t('sysFriendYt',{n:F})); toast(t('tYtLoaded')); }
@@ -4932,20 +5181,95 @@ function onData(m){
       else if(m.kind==='url' && m.url){ m.title=String(m.title||'').slice(0,120); loadDirectUrl(m.url, m.title, true); showTab('P'); sysMsg('🎬 ' + F + ' loaded Media: ' + (m.title||'')); toast('🎬 Media Stream Loaded'); }
       else if(m.kind==='ott'){ activateOttCompanion(String(m.id||''), String(m.title||'').slice(0,120), safeHttpUrl(m.url), true); showTab('P'); sysMsg('🍿 ' + F + ' started Watch Party'); toast('🍿 Watch Party Started'); }
       else if(m.kind==='local'){
-        state.remoteLocal={name:String(m.name||'').slice(0,200),size:+m.size||0,fid:m.fid,fn:F};
-        checkMatch(); updateBanner(); sysMsg(t('sysFriendFile',{n:F,f:state.remoteLocal.name}));
+        const nm = String(m.name||'Video').slice(0,200);
+        const ttl = String(m.title||nm.replace(/\.[^.]+$/,'')).slice(0,120);
+        const isPlay = !!m.playing;
+        const dur0 = +m.dur || 0;
+        const tm0 = numT(m.time);
+        const rt0 = Math.min(2,Math.max(0.25,+m.rate||1));
+        const sameTrack = !!(state.remoteLocal && state.remoteLocal.name===nm && state.remoteLocal.size===(+m.size||0) && state.mode==='stream' && video.srcObject);
+        state.remoteLocal={name:nm,title:ttl,size:+m.size||0,fid:m.fid,fn:F,dur:dur0,time:tm0,playing:isPlay,rate:rt0,status:isPlay?'connecting':'preparing'};
+        if(sameTrack){
+          if(state.sh){ state.sh.dur=dur0||state.sh.dur; state.sh.time=tm0; state.sh.playing=isPlay; state.sh.rate=rt0; state.sh.at=Date.now(); }
+          updateBanner();
+          break;
+        }
+        destroyHls(); destroyDash();
+        if(state.inCall){ const old=state.inCall; state.inCall=null; try{ old.close(); }catch(e){} }
+        video.srcObject=null;
+        state.sh={time:tm0,dur:dur0,playing:isPlay,rate:rt0,at:Date.now()};
+        setMode('stream');
+        setNow(ttl);
+        showTab('P');
+        if(isPlay){ armStreamWatchdog(); $('#spin').classList.add('on'); }
+        else { clearStreamWatchdog(); $('#spin').classList.remove('on'); }
+        if(!m.quiet) sysMsg(t('sysFriendFile',{n:F,f:nm}));
+        updateBanner();
       }
       break;
-    case 'play': if(!P.ready()) break; m.time=numT(m.time); if(Math.abs(P.time()-m.time)>0.7) P.seek(m.time); P.play(); flash('▶'); toast(t('tPlay',{n:F})); break;
-    case 'pause': if(!P.ready()) break; m.time=numT(m.time); P.pause(); if(Math.abs(P.time()-m.time)>0.3) P.seek(m.time); flash('⏸'); toast(t('tPause',{n:F})); break;
-    case 'seek': if(!P.ready()) break; m.time=numT(m.time); P.seek(m.time); toast(t('tSeek',{n:F,t:fmt(m.time)})); break;
-    case 'rate': { const rv=Math.min(2,Math.max(0.25,+m.v||1)); setRateUI(rv); P.rate(rv); break; }
+    case 'play':
+      if(!P.ready()) break;
+      m.time=numT(m.time);
+      if(Math.abs(P.time()-m.time)>0.7) P.seek(m.time);
+      P.play();
+      if(isHub() && state.mode==='local'){
+        ensureAudio();
+        if(others().length) setTimeout(()=>{ if(state.mode==='local') startStream(); },60);
+        conns.forEach(oc=>{ if(oc.peer!==m.fid) rawSend(oc,stamp({t:'play',time:P.time(),dur:P.dur()||0,rate:video.playbackRate||1})); });
+      }
+      flash('▶'); toast(t('tPlay',{n:F}));
+      break;
+    case 'pause':
+      if(!P.ready()) break;
+      m.time=numT(m.time); P.pause();
+      if(Math.abs(P.time()-m.time)>0.3) P.seek(m.time);
+      if(isHub() && state.mode==='local') conns.forEach(oc=>{ if(oc.peer!==m.fid) rawSend(oc,stamp({t:'pause',time:P.time(),dur:P.dur()||0,rate:video.playbackRate||1})); });
+      flash('⏸'); toast(t('tPause',{n:F}));
+      break;
+    case 'seek':
+      if(!P.ready()) break;
+      m.time=numT(m.time); P.seek(m.time);
+      if(isHub() && state.mode==='local') conns.forEach(oc=>{ if(oc.peer!==m.fid) rawSend(oc,stamp({t:'seek',time:P.time(),dur:P.dur()||0,rate:video.playbackRate||1})); });
+      toast(t('tSeek',{n:F,t:fmt(m.time)}));
+      break;
+    case 'rate': {
+      const rv=Math.min(2,Math.max(0.25,+m.v||1)); setRateUI(rv); P.rate(rv);
+      if(isHub() && state.mode==='local') conns.forEach(oc=>{ if(oc.peer!==m.fid) rawSend(oc,stamp({t:'rate',v:rv})); });
+      break;
+    }
     case 'loop': setLoop(!!m.v,true); break;
     case 'hb': if(Date.now()-lastAct>2000) applyState(numT(m.time),!!m.playing,+m.rate||1); break;
     case 'reqsync': if(state.mode&&state.mode!=='stream'&&P.ready()) sendTo(m.fid,hbMsg()); break;
     case 'reqstream':
-      if(state.mode==='local' && P.ready()){ toast(t('tStreamAsk',{n:F})); startStream([m.fid]); }
-      else toast(t('tStreamNeedFile',{n:F}));
+      if((state.mode==='local' || (state.mode==='stream' && isHub() && video.srcObject)) && P.ready()){
+        if(state.mode==='local' && state.localMeta){
+          sendTo(m.fid,{t:'src',kind:'local',name:state.localMeta.name,title:state.localMeta.title,size:state.localMeta.size,dur:P.dur()||state.localMeta.dur||0,time:P.time()||0,playing:P.playing(),rate:video.playbackRate||1,quiet:1});
+        }
+        startStream([m.fid], true);
+      } else if(state.mode==='local' && state.localMeta){
+        state.pendingStreamTargets = state.pendingStreamTargets || [];
+        if(!state.pendingStreamTargets.includes(m.fid)) state.pendingStreamTargets.push(m.fid);
+        sendTo(m.fid, {t:'src',kind:'local',name:state.localMeta.name,title:state.localMeta.title,size:state.localMeta.size,dur:P.dur()||0,time:P.time()||0,playing:P.playing(),rate:video.playbackRate||1,quiet:1});
+      }
+      break;
+    case 'cinema_loading':
+      if(!isHost && state.mode==='stream') $('#spin').classList.toggle('on', !!m.on);
+      break;
+    case 'cinema_stop':
+      if(!isHost){
+        clearStreamWatchdog();
+        const old=state.inCall; state.inCall=null; if(old) try{ old.close(); }catch(e){}
+        state.remoteLocal=null; state.sh=null;
+        setMode(null);
+        toast(t('cinemaStopped'));
+      }
+      break;
+    case 'cinema_err':
+      if(!isHost){
+        clearStreamWatchdog();
+        $('#spin').classList.remove('on');
+        setCinemaBanner('error', String(m.msg||t('cinemaLost')).slice(0,160));
+      }
       break;
     case 'react': if(typeof m.e==='string' && m.e.length<=8) showFloat(m.e); break;
     case 'ott': { const o=OTT.find(x=>x.id===m.id); if(o){ state.ott=o.id; renderOtt(); renderNowbar(); if(!m.quiet){ sysMsg(t('ottFriend',{n:F,o:o.n})); toast(t('ottFriend',{n:F,o:o.n})); } } break; }
@@ -5040,7 +5364,7 @@ function guestLost(){
     },Math.min(1500*guestRetry,6000));
     return;
   }
-  stopStream(); onStreamEnd(); roster=[]; onRosterChanged(); sysMsg(t('sysHostGone')); toast(t('sysHostGone'));
+  clearStreamWatchdog(); state.remoteLocal=null; stopStream(); onStreamEnd(); setMode(null); roster=[]; onRosterChanged(); sysMsg(t('sysHostGone')); toast(t('sysHostGone'));
 }
 window.addEventListener('pagehide',()=>{ guestLeaving=true; });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && !isHost && conn && !conn.open && guestRetry===0 && code) guestLost(); });
@@ -5142,59 +5466,141 @@ function buildAvatars(){
   AVS.forEach(a=>{ const b=document.createElement('button'); b.textContent=a; b.className=a===myAv?'on':''; b.onclick=()=>{ myAv=a; buildAvatars(); }; box.appendChild(b); });
 }
 
-/* ============ STREAM ============ */
+/* ============ STREAM (WebRTC Live P2P + Cross-Browser Canvas Capture Fallback) ============ */
 const streamP={
   play(){ const s=state.sh; if(s){ s.time=streamP.time(); s.at=Date.now(); s.playing=true; } },
   pause(){ const s=state.sh; if(s){ s.time=streamP.time(); s.at=Date.now(); s.playing=false; } },
   seek(x){ const s=state.sh; if(s){ s.time=x; s.at=Date.now(); } },
-  time(){ const s=state.sh; return s ? s.time+(s.playing?(Date.now()-s.at)/1000*s.rate:0) : 0; },
-  dur(){ return state.sh ? state.sh.dur : 0; },
+  time(){ const s=state.sh; return s ? Math.min(s.dur||1e9, Math.max(0, s.time+(s.playing?(Date.now()-s.at)/1000*s.rate:0))) : 0; },
+  dur(){ return state.sh ? (state.sh.dur||0) : 0; },
   playing(){ return !!(state.sh && state.sh.playing); },
   rate(r){ const s=state.sh; if(s){ s.time=streamP.time(); s.at=Date.now(); s.rate=r; } },
   ready(){ return true; }
 };
 ['play','pause','seek','time','dur','playing','rate','ready'].forEach(k=>{
   const f=P[k];
-  P[k]=function(){ return state.mode==='stream' ? streamP[k].apply(null,arguments) : f.apply(P,arguments); };
+  P[k]=function(){ return (state.mode==='stream' && !isHub()) ? streamP[k].apply(null,arguments) : f.apply(P,arguments); };
 });
 function updateStreamBtn(){
-  const b=$('#streamBtn'); if(!b) return;
-  b.hidden = state.mode!=='local';
-  b.innerHTML = ICON.cast+'<span class="lbl keep">'+(state.streaming?t('stopStream'):t('streamTo'))+'</span>';
-  const bsb=$('#bStageBack'); if(bsb) bsb.hidden=!state.mode; const x=$('#bExit'); if(x){ x.hidden=!(state.mode==='stream'||state.streaming); x.textContent=state.mode==='stream'?'✖ Exit stream':'⏹ End stream'; }
+  const b=$('#streamBtn'); if(b){ b.hidden = state.mode!=='local'; b.innerHTML = ICON.cast+'<span class="lbl keep">'+(state.streaming?t('stopStream'):t('streamTo'))+'</span>'; }
+  const bsb=$('#bStageBack'); if(bsb) bsb.hidden=!state.mode;
+  const x=$('#bExit');
+  if(x){
+    const showExit = (state.mode==='stream' || state.streaming || (isHub() && state.mode==='local'));
+    x.hidden = !showExit;
+    x.textContent = (state.mode==='stream' && !isHub()) ? '✖ Leave' : (state.streaming ? '⏹ Stop Stream' : '✖ Stop Video');
+  }
 }
-const stBtn=$('#streamBtn'); if(stBtn) stBtn.onclick=()=>{ state.streaming ? stopStream() : startStream(); };
-function startStream(ids){
+const stBtn=$('#streamBtn'); if(stBtn) stBtn.onclick=()=>{ state.streaming ? stopStream(true) : startStream(); };
+
+function stopCanvasPump(){
+  if(state._capRaf){ cancelAnimationFrame(state._capRaf); state._capRaf=0; }
+  if(state._capTimer){ clearInterval(state._capTimer); state._capTimer=0; }
+  window.__fhpPumpCanvasFrame = null;
+}
+
+function captureCinemaMedia(){
+  if(state.mode==='stream' && isHub() && video.srcObject instanceof MediaStream){
+    return video.srcObject;
+  }
+  stopCanvasPump();
+  const audioOk = ensureAudio() && aud.dest;
+  let vTracks = [], aTracks = [];
+  const cap = video.captureStream || video.mozCaptureStream;
+  if(cap){
+    try{
+      const ns = cap.call(video, 30);
+      vTracks = ns.getVideoTracks();
+      aTracks = ns.getAudioTracks();
+    }catch(e){}
+  }
+  if(audioOk && aud.dest.stream.getAudioTracks().length){
+    aTracks = aud.dest.stream.getAudioTracks();
+  }
+  const isAudioFile = !!(state.localMeta && state.localMeta.isAudio);
+  if(!isAudioFile && vTracks.length===0 && video.videoWidth>0 && video.videoHeight>0){
+    const cv = state._capCv || (state._capCv=document.createElement('canvas'));
+    const maxW=1280, maxH=720;
+    const sc=Math.min(1, maxW/video.videoWidth, maxH/video.videoHeight);
+    cv.width = Math.max(2, Math.round(video.videoWidth*sc) & ~1);
+    cv.height = Math.max(2, Math.round(video.videoHeight*sc) & ~1);
+    const ctx = cv.getContext('2d');
+    const draw = ()=>{
+      if(state.mode!=='local') return;
+      try{ ctx.drawImage(video, 0, 0, cv.width, cv.height); }catch(e){}
+    };
+    window.__fhpPumpCanvasFrame = draw;
+    draw();
+    if(cv.captureStream){
+      const cs = cv.captureStream(25);
+      vTracks = cs.getVideoTracks();
+      state._capTimer = setInterval(()=>{ if(state.mode!=='local'){ stopCanvasPump(); return; } if(!video.paused && !video.ended) draw(); }, 40);
+    }
+  }
+  const combined = new MediaStream([...vTracks, ...aTracks]);
+  state.streamCap = combined;
+  return combined;
+}
+
+function startStream(ids, forceRestart){
   const targets=(ids&&ids.length)?ids:others().map(r=>r.id);
-  if(!targets.length){ toast(t('tNotConn')); return; }
-  if(state.mode!=='local' || !P.ready()){ toast(t('tNeedLocal')); return; }
-  const cap=video.captureStream||video.mozCaptureStream;
-  if(!cap){ toast(t('tNoCap')); return; }
-  let s; try{ s=cap.call(video); }catch(e){ toast(t('tStreamFail')); return; }
-  if(!s.getTracks().length){ toast(t('tNeedPlay')); return; }
-  /* use the Web Audio tap for sound (un-boosted) so sound works even after a volume boost */
-  if(ensureAudio() && aud.dest){ try{ s=new MediaStream([...s.getVideoTracks(),...aud.dest.stream.getAudioTracks()]); }catch(e){} }
+  if(!targets.length){ return; }
+  if((state.mode!=='local' && !(state.mode==='stream'&&isHub())) || !peer){ return; }
+  if(video.readyState < 2 && !(video.srcObject instanceof MediaStream)){
+    state.pendingStreamTargets = Array.from(new Set([...(state.pendingStreamTargets||[]), ...targets]));
+    return;
+  }
+  const s = captureCinemaMedia();
+  if(!s || !s.getTracks().length){
+    state.pendingStreamTargets = Array.from(new Set([...(state.pendingStreamTargets||[]), ...targets]));
+    return;
+  }
   const started=[];
   targets.forEach(id=>{
-    if(state.calls.has(id)) return;
-    const call=peer.call(id,s); state.calls.set(id,call); started.push(id);
-    const done=()=>{ if(state.calls.get(id)===call){ state.calls.delete(id); if(!state.calls.size){ state.streaming=false; updateStreamBtn(); } } };
+    const prev = state.calls.get(id);
+    if(prev){
+      const dead = !prev.open || (prev.peerConnection && ['failed','closed','disconnected'].includes(prev.peerConnection.iceConnectionState));
+      if(!forceRestart && !dead) return;
+      try{ prev.close(); }catch(e){}
+      state.calls.delete(id);
+    }
+    let call;
+    try{
+      call=peer.call(id, s, { metadata:{ type:'cinema', title:(state.localMeta&&state.localMeta.title)||state.streamTitle||'Cinema', dur:P.dur()||0 } });
+    }catch(e){ return; }
+    if(!call) return;
+    state.calls.set(id,call); started.push(id);
+    const done=()=>{
+      if(state.calls.get(id)===call){
+        state.calls.delete(id);
+        if(!state.calls.size){ state.streaming=false; updateStreamBtn(); }
+      }
+    };
     call.on('close',done); call.on('error',done);
     setTimeout(()=>{ try{
-      call.peerConnection.getSenders().forEach(se=>{
-        if(se.track && se.track.kind==='video'){
-          const p=se.getParameters(); if(!p.encodings||!p.encodings.length) p.encodings=[{}];
-          p.encodings[0].maxBitrate=4000000; se.setParameters(p);
-        }
-      });
-    }catch(e){} },1500);
+      if(call.peerConnection){
+        call.peerConnection.getSenders().forEach(se=>{
+          if(se.track && se.track.kind==='video'){
+            const p=se.getParameters(); if(!p.encodings||!p.encodings.length) p.encodings=[{}];
+            p.encodings[0].maxBitrate=3200000; se.setParameters(p);
+          }
+        });
+      }
+    }catch(e){} },1200);
   });
   state.streaming=state.calls.size>0; updateStreamBtn();
-  if(started.length){ sysMsg(t('sysStreamOut',{n:started.map(peerName).join(', ')})); toast(t('tStreamOn')); }
+  if(started.length){
+    sysMsg(t('sysStreamOut',{n:started.map(peerName).join(', ')}));
+    toast('📡 Streaming live to '+started.length+' friend(s)');
+  }
 }
-function stopStream(){
+function stopStream(notifyStop){
+  stopCanvasPump();
+  state.pendingStreamTargets=[];
   state.calls.forEach(c=>{ try{ c.close(); }catch(e){} }); state.calls.clear();
+  state.streamCap=null;
   state.streaming=false; updateStreamBtn();
+  if(notifyStop && isHub()) send({t:'cinema_stop'});
 }
 function stopStreamTo(id){
   const c=state.calls.get(id); if(!c) return;
@@ -5204,28 +5610,98 @@ function stopStreamTo(id){
 function attachCall(p){
   p.on('call',call=>{
     const type = call.metadata?.type;
-    if(type === 'vchat_call' || type === 'meet' || type === 'chat_call') return;
-    call.answer(); state.inCall=call;
-    call.on('stream',rs=>onRemoteStream(rs,call.peer));
-    call.on('close',()=>onStreamEnd());
-    call.on('error',()=>{});
+    if(type === 'vchat_call' || type === 'meet' || type === 'meetscreen' || type === 'chat_call') return;
+    const prev = state.inCall;
+    state.inCall = call;
+    if(prev && prev !== call){ try{ prev.close(); }catch(e){} }
+    try{ call.answer(); }catch(e){ return; }
+    call.on('stream',rs=>onRemoteStream(rs,call.peer,call));
+    call.on('close',()=>{ if(state.inCall===call) onStreamEnd(); });
+    call.on('error',()=>{ if(state.inCall===call){ setCinemaBanner('reconnecting'); armStreamWatchdog(); } });
+    setTimeout(()=>{ try{
+      if(call.peerConnection){
+        call.peerConnection.addEventListener('iceconnectionstatechange',()=>{
+          if(state.inCall!==call) return;
+          const st=call.peerConnection.iceConnectionState;
+          if(st==='failed'||st==='disconnected'){
+            setCinemaBanner('reconnecting');
+            const h=hostPeerId(); if(h && conn && conn.open) sendTo(h,{t:'reqstream'});
+          }
+        });
+      }
+    }catch(e){} }, 300);
   });
 }
-function onRemoteStream(rs,pid){
-  if(video.srcObject===rs) return;
-  const nm=peerName(pid);
+function onRemoteStream(rs,pid,call){
+  if(call && state.inCall && state.inCall !== call) return;
+  clearStreamWatchdog();
+  const nm = (state.remoteLocal && state.remoteLocal.title) || (call&&call.metadata&&call.metadata.title) || peerName(pid);
+  const metaDur = (call&&call.metadata&&+call.metadata.dur) || (state.remoteLocal&&state.remoteLocal.dur) || 0;
+  const keepSh = state.sh ? {
+    time: state.sh.time || 0,
+    dur: state.sh.dur || metaDur,
+    playing: state.sh.playing !== undefined ? state.sh.playing : true,
+    rate: state.sh.rate || 1,
+    at: Date.now()
+  } : { time:0, dur:metaDur, playing:true, rate:1, at:Date.now() };
   video.querySelectorAll('track').forEach(x=>x.remove());
-  showTab('P'); setMode('stream');
-  state.remoteLocal=null; state.sh={time:0,dur:0,playing:false,rate:1,at:Date.now()};
-  video.srcObject=rs; if(aud.gain) routeStream(); applyVol();
-  const p=video.play(); if(p&&p.catch) p.catch(()=>toast(t('tTap')));
-  setNow(t('liveStream',{n:nm}));
-  $('#srcBox').open=false; updateBanner();
-  sysMsg(t('sysStreamIn',{n:nm})); setTimeout(()=>{ if(window.sendQ) sendQ(); },1800);
+  showTab('P');
+  if(state.mode!=='stream'){ setMode('stream'); }
+  state.sh = keepSh;
+  if(state.remoteLocal) state.remoteLocal.status = 'live';
+  if(video.srcObject !== rs) video.srcObject = rs;
+  routeStream();
+  state.autoplayMuted = false;
+  state.autoplayBlocked = false;
+  applyVol();
+  $('#spin').classList.remove('on');
+  setNow(nm ? ('📡 ' + nm) : t('liveStream',{n:peerName(pid)}));
+  $('#srcBox').open=false;
+  const p = video.play();
+  if(p && p.then){
+    p.then(()=>{
+      state.autoplayBlocked = false;
+      state.autoplayMuted = false;
+      setCinemaBanner(null);
+      toast('🎬 Streaming: '+nm);
+    }).catch(()=>{
+      video.muted = true;
+      state.autoplayMuted = true;
+      const p2 = video.play();
+      if(p2 && p2.then){
+        p2.then(()=>{
+          state.autoplayBlocked = false;
+          setCinemaBanner('autoplay');
+        }).catch(()=>{
+          state.autoplayBlocked = true;
+          state.autoplayMuted = false;
+          setCinemaBanner('ready');
+        });
+      } else {
+        setCinemaBanner('autoplay');
+      }
+    });
+  } else {
+    setCinemaBanner(null);
+  }
+  sysMsg(t('sysStreamIn',{n:peerName(pid)}));
+  setTimeout(()=>{ if(window.sendQ) sendQ(); if(!isHub() && conn && conn.open) send({t:'reqsync'}); }, 900);
 }
 function onStreamEnd(){
+  clearStreamWatchdog();
   if(state.mode!=='stream') return;
-  if(state.localMeta && state.blob){ video.srcObject=null; setMode('local'); setNow(state.localMeta.name.replace(/\.[^.]+$/,'')); } else setMode(null);
+  state.inCall = null;
+  video.srcObject = null;
+  if(state.remoteLocal){
+    setCinemaBanner('reconnecting');
+    const h = hostPeerId();
+    if(h && conn && conn.open && !guestLeaving){
+      setTimeout(()=>{ if(!isHub() && state.remoteLocal && !video.srcObject) sendTo(h,{t:'reqstream'}); }, 1200);
+      return;
+    }
+  }
+  if(state.localMeta && state.blob){ setMode('local'); setNow(state.localMeta.title || state.localMeta.name); }
+  else setMode(null);
   toast(t('tStreamEnd')); sysMsg(t('sysStreamEnd'));
 }
 
@@ -7589,16 +8065,33 @@ window.sendQ=()=>{ if(!isHost) send({t:'q',v:cq}); };
 <script>
 (function(){
 $('#bExit').onclick=()=>{
-  if(state.mode==='stream'){ try{ state.inCall&&state.inCall.close(); }catch(e){} state.inCall=null; video.srcObject=null;
-    if(state.localMeta&&state.blob){ setMode('local'); setNow(state.localMeta.name.replace(/\.[^.]+$/,'')); } else setMode(null); toast('✖ Stream exited'); sysMsg('✖ '+myName+' left the stream'); }
-  else if(state.streaming){ stopStream(); toast('⏹ Stream ended'); }
+  if(state.mode==='stream' && !isHub()){
+    clearStreamWatchdog();
+    try{ state.inCall&&state.inCall.close(); }catch(e){}
+    state.inCall=null; state.remoteLocal=null; state.sh=null; video.srcObject=null;
+    setMode(null);
+    toast('✖ Left cinema stream');
+  } else if(isHub() && (state.streaming || state.mode==='local' || state.mode==='stream')){
+    stopStream(true);
+    P.pause();
+    state.localMeta=null;
+    setMode(null);
+    toast('⏹ Stopped video for everyone');
+  }
   updateStreamBtn();
 };
 
 })();
 </script>
 <script>
-const bsb=$('#bStageBack'); if(bsb) bsb.onclick=()=>{ if(state.mode==='stream') $('#bExit').click(); else { if(state.streaming) stopStream(); P.pause(); setMode(null); const sb=$('#srcBox'); sb.open=true; sb.scrollIntoView({behavior:'smooth',block:'center'}); } };
+const bsb=$('#bStageBack'); if(bsb) bsb.onclick=()=>{
+  if(state.mode==='stream' && !isHub()){ $('#bExit').click(); }
+  else {
+    if(state.streaming || (isHub() && state.mode==='local')) stopStream(true);
+    P.pause(); state.localMeta=null; setMode(null);
+    const sb=$('#srcBox'); sb.open=true; sb.scrollIntoView({behavior:'smooth',block:'center'});
+  }
+};
 </script>
 
 
@@ -13743,6 +14236,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     lastMe = me;
     applyChatCfg();
+    if(window.syncCinemaCtrlLock) syncCinemaCtrlLock();
     document.body.classList.toggle('games-off', !isHost && (!me.games || (ROOM_CFG.gameHostOnly && !me.cohost)));
     const note = document.querySelector('#paneG .gh-off-note');
     if(note) note.textContent = !me.games ? '🎮 The host turned games off for you — you can still watch.' : '🎮 Only the host can start games right now — you can join when a game opens.';
@@ -14722,6 +15216,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'Cancel invitation': ['அழைப்பை ரத்து செய்', 'Invite cancel pannu'], '🔁 Ask again': ['🔁 மீண்டும் கேள்', '🔁 Thirumba kelu'], '🏳️ Walkover to opponent': ['🏳️ எதிரணிக்கு வெற்றி', '🏳️ Opponent-ku walkover'],
     'Join room': ['ரூமில் சேர்', 'Room-la join pannu'], 'This room has a password': ['இந்த ரூமுக்கு கடவுச்சொல் உள்ளது', 'Indha room-ku password irukku'],
     'Ask the host for the password.': ['ஹோஸ்டிடம் கடவுச்சொல் கேளுங்கள்.', 'Host-kitta password kelunga.'], 'Wrong password — try again.': ['தவறான கடவுச்சொல் — மீண்டும் முயலுங்கள்.', 'Password thappu — thirumba try pannunga.'],
+    '▶ Start Watching': ['▶ பார்க்கத் தொடங்கு', '▶ Start Watching'], '🔄 Reconnect Stream': ['🔄 ஸ்ட்ரீமை மீண்டும் இணை', '🔄 Reconnect pannu'], '🔄 Reconnect': ['🔄 மீண்டும் இணை', '🔄 Reconnect'], '✖ Leave': ['✖ வெளியேறு', '✖ Leave'], '⏹ Stop Stream': ['⏹ ஸ்ட்ரீமை நிறுத்து', '⏹ Stream stop pannu'], '✖ Stop Video': ['✖ வீடியோவை நிறுத்து', '✖ Video stop pannu'],
     'Go to Tournament': ['போட்டித் தொடருக்குச் செல்', 'Tournament-ku po'],
     '0 Bots (All Real Players)': ['0 பாட்ஸ் (எல்லோரும் உண்மையான வீரர்கள்)', '0 bots (ellaarum real players)'], 'Host Controls': ['ஹோஸ்ட் கட்டுப்பாடுகள்', 'Host controls'],
     'COMING SOON': ['விரைவில்', 'Seekiram varum'], '🔒 COMING SOON': ['🔒 விரைவில்', '🔒 Seekiram varum'], '⏸️ Pause': ['⏸️ இடைநிறுத்து', '⏸️ Pause'], '🎵 Music': ['🎵 இசை', '🎵 Music'],

@@ -5,7 +5,7 @@
    - Other same-origin assets: Stale-While-Revalidate (fast, and refreshed in the background)
    - API calls (Gemini, PeerJS signaling): Network-Only (real-time)
 */
-const CACHE_NAME = 'fhp-v10-usershub';
+const CACHE_NAME = 'fhp-v11-cinema-stream';
 const CDN_CACHE = 'fhp-cdn-v8';
 
 // Assets to pre-cache on install
